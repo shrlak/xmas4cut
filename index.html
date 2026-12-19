@@ -29,6 +29,7 @@
   .hdr-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   .iconbtn{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
   .iconbtn:hover{background:rgba(255,255,255,.14)}
+  select.iconbtn{width:auto;padding:8px 12px;appearance:auto}
   main{flex:1;display:flex;align-items:center;justify-content:center;padding:6px 24px 28px}
   .screen{display:none;width:100%}
   .screen.active{display:block}
@@ -93,6 +94,20 @@
   .thumbs .t{width:80px;height:60px;border-radius:8px;background:rgba(255,255,255,.07);border:2px dashed var(--line);overflow:hidden}
   .thumbs .t img{width:100%;height:100%;object-fit:cover;display:block}
   .hint{color:var(--muted);font-size:13px;line-height:1.6;margin-top:10px}
+
+  /* frame first */
+  .frame-pick{display:grid;grid-template-columns:auto minmax(320px,440px);gap:32px;max-width:1180px;margin:0 auto;align-items:start;justify-content:center}
+  #framePrev{display:block;height:min(72vh,700px);width:auto;border-radius:4px;box-shadow:0 18px 50px rgba(0,0,0,.55);background:#fff}
+  #framePrev.square{height:auto;width:min(40vw,560px)}
+  #framePrev.wide{height:auto;width:min(48vw,700px)}
+  .frame-pick .side{max-height:calc(100vh - 110px);overflow:auto}
+  .frame-pick h2{font-weight:normal;font-size:24px;margin:0 0 4px}
+  .frame-pick .lead{color:var(--muted);margin:0 0 14px;font-size:15px}
+  .frame-pick .primary{width:100%;margin-top:8px;position:sticky;bottom:0}
+  .camframe{text-align:center;margin-bottom:14px}
+  #camFrame{display:block;max-height:210px;max-width:100%;width:auto;margin:0 auto 6px;border-radius:3px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  .linkbtn{background:none;border:none;color:var(--gold);font-size:14px;cursor:pointer;text-decoration:underline;padding:2px 4px}
+  .linkbtn:disabled{opacity:.4;cursor:default}
 
   /* select */
   .select-wrap{max-width:1000px;margin:0 auto;text-align:center}
@@ -169,6 +184,10 @@
   }
   @media (max-width:900px){
     .booth{grid-template-columns:1fr}
+    .frame-pick{grid-template-columns:1fr}
+    #framePrev{height:auto;width:min(80vw,340px);margin:0 auto}
+    #framePrev.square,#framePrev.wide{width:min(92vw,620px)}
+    .frame-pick .side{max-height:none}
     .editor{grid-template-columns:1fr}
     #out{height:auto;width:min(90vw,380px)}
     #out.square,#out.wide{width:min(92vw,620px)}
@@ -185,7 +204,7 @@
     <div class="logo" id="home" title="처음으로">Merry Cut <small>크리스마스 네컷</small></div>
     <div class="hdr-btns">
       <button class="iconbtn" id="snowBtn" title="배경 눈 켜기/끄기">❄️ 눈 끄기</button>
-      <button class="iconbtn" id="musicBtn" title="캐럴 켜기/끄기">🔕 캐럴 켜기</button>
+      <select class="iconbtn" id="songSel" title="캐럴 고르기" aria-label="캐럴 고르기"></select>
       <button class="iconbtn" id="fsBtn" title="전체 화면">⛶ 전체 화면</button>
     </div>
   </header>
@@ -196,9 +215,9 @@
         <h1>Merry Cut</h1>
         <div class="sub">우리만의 크리스마스 네컷 ❄️</div>
         <div class="preview-strips" id="introStrips"></div>
-        <p>웹캠으로 8장을 찍고, 마음에 드는 4장을 골라<br>크리스마스 프레임에 담아 꾸미고 저장해요.</p>
+        <p>프레임을 먼저 고르고, 웹캠으로 8장을 찍은 뒤<br>마음에 드는 4장을 골라 꾸미고 저장해요.</p>
         <div class="row">
-          <button class="primary" id="startBtn">📸 촬영 시작하기</button>
+          <button class="primary" id="startBtn">🎄 프레임 고르고 시작하기</button>
         </div>
         <div class="msg" id="camMsg"></div>
         <div class="row" id="demoRow" style="display:none;margin-top:10px">
@@ -208,7 +227,25 @@
       </div>
     </section>
 
-    <!-- 2. camera -->
+    <!-- 2. frame first -->
+    <section class="screen" id="s-frame">
+      <div class="frame-pick">
+        <div><canvas id="framePrev"></canvas></div>
+        <div class="side">
+          <h2>어떤 프레임으로 찍을까요?</h2>
+          <p class="lead">고른 프레임은 찍은 뒤 꾸미는 화면에서도 바꿀 수 있어요.</p>
+          <h3>모양</h3>
+          <div class="seg" id="preLayoutSeg">
+            <button data-v="strip" class="on">세로</button><button data-v="wide">가로</button><button data-v="square">사각형</button>
+          </div>
+          <h3>프레임 테마</h3>
+          <div class="tiles" id="prePresets"></div>
+          <button class="primary" id="goShootBtn">📸 이 프레임으로 촬영하기</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. camera -->
     <section class="screen" id="s-cam">
       <div class="booth">
         <div>
@@ -223,6 +260,7 @@
           <div class="thumbs" id="thumbs"></div>
         </div>
         <div class="side">
+          <div class="camframe"><canvas id="camFrame"></canvas><button class="linkbtn" id="changeFrameBtn">프레임 바꾸기</button></div>
           <h3>타이머</h3>
           <div class="seg" id="timerSeg">
             <button data-v="0">수동</button><button data-v="3">3초</button><button data-v="5" class="on">5초</button><button data-v="10">10초</button>
@@ -447,21 +485,47 @@ function shutter(){const a=ac();if(!a||!state.sound)return;const len=Math.floor(
   for(let i=0;i<len;i++){const t=i/len;d[i]=(Math.random()*2-1)*Math.pow(1-t,3)*(t<0.05?1:0.6)}
   const s=a.createBufferSource(),g=a.createGain(),f=a.createBiquadFilter();f.type='highpass';f.frequency.value=900;g.gain.value=0.5;
   s.buffer=b;s.connect(f).connect(g).connect(a.destination);s.start()}
-// Jingle Bells (traditional, public domain)
-const NOTE={C4:261.63,D4:293.66,E4:329.63,F4:349.23,G4:392.0};
-const MELODY=[['E4',1],['E4',1],['E4',2],['E4',1],['E4',1],['E4',2],['E4',1],['G4',1],['C4',1.5],['D4',.5],['E4',4],
-  ['F4',1],['F4',1],['F4',1.5],['F4',.5],['F4',1],['E4',1],['E4',1],['E4',.5],['E4',.5],['E4',1],['D4',1],['D4',1],['E4',1],['D4',2],['G4',2],
-  ['E4',1],['E4',1],['E4',2],['E4',1],['E4',1],['E4',2],['E4',1],['G4',1],['C4',1.5],['D4',.5],['E4',4],
-  ['F4',1],['F4',1],['F4',1.5],['F4',.5],['F4',1],['E4',1],['E4',1],['E4',.5],['E4',.5],['G4',1],['G4',1],['F4',1],['D4',1],['C4',4]];
-const music={on:false,timer:null,master:null};
-function bell(a,freq,t,dur){const g=a.createGain();g.connect(music.master);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.22,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+Math.max(0.35,dur*1.4));
-  [[1,1],[2,0.35],[3.01,0.12]].forEach(([m,v])=>{const o=a.createOscillator(),og=a.createGain();o.type=m===1?'triangle':'sine';o.frequency.value=freq*m*2;og.gain.value=v;o.connect(og).connect(g);o.start(t);o.stop(t+dur*1.6+0.4)})}
-function playLoop(){const a=ac();if(!a||!music.master)return;const beat=60/170;let t=a.currentTime+0.1;
-  for(const [n,b] of MELODY){bell(a,NOTE[n],t,b*beat);t+=b*beat}
-  music.timer=setTimeout(()=>{if(music.on)playLoop()},(t-a.currentTime+1.2)*1000)}
-function setMusic(on){music.on=on;$('#musicBtn').textContent=on?'🔔 캐럴 끄기':'🔕 캐럴 켜기';
-  if(on){const a=ac();if(!a)return;music.master=a.createGain();music.master.gain.value=0.35;music.master.connect(a.destination);playLoop()}
-  else{clearTimeout(music.timer);if(music.master){music.master.disconnect();music.master=null}}}
+// Carols: traditional melodies, all public domain. Played as a soft music box with chords.
+const SONGS=[
+  {id:'off',name:'🔕 캐럴 끄기'},
+  {id:'silent',name:'🎵 고요한 밤',bpm:76,oct:0,
+    mel:'G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1.5 G4:.5 E4:1 G4:1.5 F4:.5 D4:1 C4:3 R:3',
+    ch:'C:12 G:6 C:6 F:6 C:6 F:6 C:6 G:3 G7:3 C:9 G7:3 C:3 R:3'},
+  {id:'wish',name:'🎵 We Wish You',bpm:120,oct:0,
+    mel:'G4:1 C5:1 C5:.5 D5:.5 C5:.5 B4:.5 A4:1 A4:1 A4:1 D5:1 D5:.5 E5:.5 D5:.5 C5:.5 B4:1 G4:1 G4:1 E5:1 E5:.5 F5:.5 E5:.5 D5:.5 C5:1 A4:1 G4:.5 G4:.5 A4:1 D5:1 B4:1 C5:2 R:1',
+    ch:'R:1 C:3 F:3 D7:3 G:3 E7:3 Am:3 F:1 G7:2 C:3'},
+  {id:'jingle',name:'🎵 징글벨',bpm:132,oct:1,
+    mel:'E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2 E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 G4:1 G4:1 F4:1 D4:1 C4:4',
+    ch:'C:16 F:4 C:4 D7:4 G:4 C:16 F:4 C:4 G7:4 C:4'},
+];
+const SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function hz(n){const m=/^([A-G])(#|b)?(-?\d)$/.exec(n);const midi=12*(+m[3]+1)+SEMI[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0);return 440*Math.pow(2,(midi-69)/12)}
+const CHORDS={C:['C','E','G'],F:['F','A','C'],G:['G','B','D'],G7:['G','B','F'],D7:['D','F#','C'],E7:['E','G#','D'],Am:['A','C','E']};
+const parseSeq=(str)=>str.trim().split(/\s+/).map(t=>{const [n,d]=t.split(':');return [n,+d]});
+const music={song:'off',timer:null,master:null};
+function reverb(a){const len=Math.floor(a.sampleRate*2.4),buf=a.createBuffer(2,len,a.sampleRate);
+  for(let c=0;c<2;c++){const d=buf.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.2)}
+  const cv=a.createConvolver();cv.buffer=buf;return cv}
+function musicBox(a,out,f,t,vol){ // soft tine: fundamental + faint overtones, quick attack, long fade
+  const g=a.createGain();g.connect(out);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.006);g.gain.exponentialRampToValueAtTime(0.0001,t+2.2);
+  [[1,1,'sine'],[2,0.16,'sine'],[4.02,0.05,'sine']].forEach(([m,v,ty])=>{const o=a.createOscillator(),og=a.createGain();o.type=ty;o.frequency.value=f*m;og.gain.value=v;
+    if(m>1){og.gain.setValueAtTime(v,t);og.gain.exponentialRampToValueAtTime(0.0001,t+0.5)}o.connect(og).connect(g);o.start(t);o.stop(t+2.3)})}
+function padNote(a,out,f,t,dur,vol){const o=a.createOscillator(),g=a.createGain(),lp=a.createBiquadFilter();o.type='triangle';o.frequency.value=f;lp.type='lowpass';lp.frequency.value=900;
+  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(0.25,dur*0.3));g.gain.setValueAtTime(vol,t+dur*0.8);g.gain.exponentialRampToValueAtTime(0.0001,t+dur+0.4);
+  o.connect(lp).connect(g).connect(out);o.start(t);o.stop(t+dur+0.5)}
+function playSong(id){const a=ac(),S=SONGS.find(x=>x.id===id);if(!a||!music.master||!S||!S.mel)return;
+  const beat=60/S.bpm,mul=Math.pow(2,S.oct||0);let t=a.currentTime+0.15;const t0=t;
+  for(const [n,b] of parseSeq(S.mel)){if(n!=='R')musicBox(a,music.master,hz(n)*mul,t,0.32);t+=b*beat}
+  const end=t;t=t0;
+  for(const [c,b] of parseSeq(S.ch)){const ch=CHORDS[c];if(ch){const dur=b*beat;
+    padNote(a,music.master,hz(ch[0]+'2')*2,t,dur,0.05);
+    ch.forEach(n=>padNote(a,music.master,hz(n+(SEMI[n[0]]>=5?'3':'4')),t,dur,0.022))}
+    t+=b*beat}
+  music.timer=setTimeout(()=>{if(music.song===id)playSong(id)},(end-a.currentTime+beat*2)*1000)}
+function setMusic(id){clearTimeout(music.timer);if(music.master){try{const m=music.master,a=ac();m.gain.setTargetAtTime(0,a.currentTime,0.08);setTimeout(()=>m.disconnect(),400)}catch(e){}music.master=null}
+  music.song=id;$('#songSel').value=id;if(id==='off')return;
+  const a=ac();if(!a)return;const m=a.createGain();m.gain.value=0.55;const comp=a.createDynamicsCompressor();const wet=a.createGain();wet.gain.value=0.35;const rv=reverb(a);
+  m.connect(comp);m.connect(rv);rv.connect(wet).connect(comp);comp.connect(a.destination);music.master=m;playSong(id)}
 
 /* ================= filters ================= */
 const filterCache=new Map();
@@ -721,7 +785,7 @@ async function openCamera(demo,deviceId){
     const vid=$('#video');vid.srcObject=state.stream;await vid.play().catch(()=>{});
     $('#demoBadge').style.display=state.demo?'block':'none';
     if(!state.demo)listCams();else $('#camSelWrap').style.display='none';
-    if(!onScreen('s-cam')){if(state.retake<0)resetShots();show('s-cam')}
+    if(!onScreen('s-cam')){if(state.retake<0)resetShots();show('s-cam');refreshPreviews()}
   }catch(e){
     console.warn(e);const n=e&&e.name;
     msg.textContent=n==='NotAllowedError'?'카메라 권한이 막혀 있어요. 주소창의 카메라 아이콘에서 허용한 뒤 다시 시도해 주세요.'
@@ -738,7 +802,8 @@ function thumbURL(c,w=320){const t=document.createElement('canvas');t.width=w;t.
 function thumbOf(c){return c._thumb||(c._thumb=thumbURL(c))}
 function renderThumbs(){const box=$('#thumbs');box.innerHTML='';for(let i=0;i<SHOTS;i++){const d=document.createElement('div');d.className='t';
   if(state.shots[i]){const im=new Image();im.src=thumbOf(state.shots[i]);d.appendChild(im);d.style.borderStyle='solid'}
-  if(i===state.retake)d.style.borderColor='var(--gold)';box.appendChild(d)}}
+  if(i===state.retake)d.style.borderColor='var(--gold)';box.appendChild(d)}
+  $('#changeFrameBtn').disabled=state.shooting;refreshPreviews()}
 function capture(){const v=$('#video');const w=v.videoWidth||1280,h=v.videoHeight||960;const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
   if(state.mirror){x.translate(w,0);x.scale(-1,1)}x.drawImage(v,0,0,w,h);return c}
 async function countdown(){const cnt=$('#count');
@@ -749,15 +814,15 @@ function flash(){shutter();const fl=$('#flash');fl.classList.remove('on');void f
 async function shootAll(){
   if(state.shooting)return;ac();
   if(state.retake>=0)return shootOne(state.retake);
-  state.shooting=true;resetShots();$('#shootBtn').disabled=true;$('#shootBtn').textContent='촬영 중…';
+  state.shooting=true;resetShots();$('#changeFrameBtn').disabled=true;$('#shootBtn').disabled=true;$('#shootBtn').textContent='촬영 중…';
   for(let i=0;i<SHOTS;i++){
     $('#shotLabel').textContent=`${i+1} / ${SHOTS}`;await countdown();if(!state.shooting)return;
     flash();state.shots.push(capture());renderThumbs();await sleep(state.timer===0?250:700);if(!state.shooting)return}
-  state.shooting=false;$('#shotLabel').textContent='촬영 끝!';await sleep(350);goSelect()}
+  state.shooting=false;$('#changeFrameBtn').disabled=false;$('#shotLabel').textContent='촬영 끝!';await sleep(350);goSelect()}
 async function shootOne(i){state.shooting=true;$('#shootBtn').disabled=true;$('#shotLabel').textContent=`${i+1}번 컷`;
   await countdown();if(!state.shooting)return;flash();state.shots[i]=capture();clearCacheFor(i);renderThumbs();await sleep(500);
   state.shooting=false;state.retake=-1;goSelect()}
-function cancelShooting(){state.shooting=false;if(state.manualResolve)state.manualResolve();$('#count').textContent='';$('#count').classList.remove('small')}
+function cancelShooting(){state.shooting=false;$('#changeFrameBtn').disabled=false;if(state.manualResolve)state.manualResolve();$('#count').textContent='';$('#count').classList.remove('small')}
 
 /* ================= select ================= */
 function goSelect(){
@@ -774,23 +839,27 @@ function updateSel(){$$('.pick').forEach(p=>{const k=state.selected.indexOf(+p.d
 
 /* ================= editor ================= */
 function images(){return state.selected.map(i=>filtered(i))}
+function refreshPreviews(){const lay=state.cfg.layout;
+  if(onScreen('s-frame')){const c=$('#framePrev');compose(c,state.cfg,[],{scale:0.6,bgImg:state.bgImg});c.className=lay}
+  if(onScreen('s-cam')){const c=$('#camFrame');compose(c,state.cfg,state.shots.slice(0,4).map((_,i)=>filtered(i)),{scale:0.3,bgImg:state.bgImg});c.className=lay}}
+function goFrame(){cancelShooting();show('s-frame');buildTiles();markAll();refreshPreviews()}
 function render(){const c=$('#out');compose(c,state.cfg,images(),{scale:1.5,stickers:state.stickers,active:state.active,bgImg:state.bgImg});
   c.className=state.cfg.layout;
-  ['#stSmall','#stBig','#stRotL','#stRotR','#stFront','#stDup','#stDel'].forEach(s=>$(s).disabled=state.active<0);savePrefs()}
+  ['#stSmall','#stBig','#stRotL','#stRotR','#stFront','#stDup','#stDel'].forEach(s=>$(s).disabled=state.active<0);if(!onScreen('s-edit'))refreshPreviews();savePrefs()}
 let tileTimer=null;
 function buildTiles(){clearTimeout(tileTimer);tileTimer=setTimeout(()=>{
   const lay=state.cfg.layout,sc=lay==='strip'?0.1:0.07;
-  $('#presets').innerHTML='';PRESETS.forEach(P=>{const b=document.createElement('button');b.dataset.v=P.id;const c=document.createElement('canvas');
+  ['#presets','#prePresets'].forEach(sel=>{const box=$(sel);box.innerHTML='';PRESETS.forEach(P=>{const b=document.createElement('button');b.dataset.v=P.id;const c=document.createElement('canvas');
     compose(c,{...cfgFromPreset(P.id),layout:lay,message:'',dateOn:false,brandOn:false},[],{scale:sc});b.appendChild(c);b.appendChild(document.createTextNode(P.name));
-    b.onclick=()=>applyPreset(P.id);$('#presets').appendChild(b)});
+    b.onclick=()=>applyPreset(P.id);box.appendChild(b)})});
   $('#bgs').innerHTML='';BGS.filter(B=>!B.hidden).forEach(B=>{const b=document.createElement('button');b.dataset.v=B.id;const c=document.createElement('canvas');c.width=90;c.height=90;
     const x=c.getContext('2d');x.save();x.scale(0.45,0.45);B.draw(x,{W:200,H:200,k:1},mulberry32(3),state.cfg,null);x.restore();
     b.appendChild(c);b.appendChild(document.createTextNode(B.name));b.onclick=()=>setBg(B.id);$('#bgs').appendChild(b)});
   markAll()},30)}
 function markAll(){const c=state.cfg;
-  $$('#presets button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.preset));
+  $$('#presets button,#prePresets button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.preset));
   $$('#bgs button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.bg));
-  $$('#layoutSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.layout));
+  $$('#layoutSeg button,#preLayoutSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.layout));
   $$('#filterSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.filter));
   $$('#camFilterSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.filter));
   $$('#topChips button').forEach(b=>b.classList.toggle('on',c.top.includes(b.dataset.v)));
@@ -877,7 +946,10 @@ function init(){
   $('#camSel').onchange=e=>openCamera(false,e.target.value);
   $('#stage').onclick=()=>{if(state.manualResolve)state.manualResolve()};
   // nav
-  $('#startBtn').onclick=()=>{ac();openCamera(new URLSearchParams(location.search).has('demo'))};
+  $('#startBtn').onclick=()=>{ac();goFrame()};
+  $('#goShootBtn').onclick=()=>{ac();if(state.stream){show('s-cam');refreshPreviews()}else openCamera(new URLSearchParams(location.search).has('demo'))};
+  $('#changeFrameBtn').onclick=()=>{if(!state.shooting)goFrame()};
+  bindSeg('#preLayoutSeg',v=>{state.cfg.layout=v;buildTiles();render()});
   $('#retryBtn').onclick=()=>openCamera(false);
   $('#demoBtn').onclick=()=>openCamera(true);
   $('#shootBtn').onclick=shootAll;
@@ -914,7 +986,8 @@ function init(){
   $('#resetBtn').onclick=()=>{state.cfg=cfgFromPreset('snownight',{...DEFAULT_CFG,layout:state.cfg.layout});state.bgImg=null;snapshot();state.stickers=[];state.active=-1;markAll();buildTiles();render();toast('꾸미기를 처음 상태로 돌렸어요')};
   $('#saveBtn').onclick=()=>save('png');$('#jpgBtn').onclick=()=>save('jpg');$('#copyBtn').onclick=copyImg;$('#printBtn').onclick=printImg;$('#rawBtn').onclick=saveRaw;
   // header
-  $('#musicBtn').onclick=()=>setMusic(!music.on);
+  $('#songSel').innerHTML=SONGS.map(x=>`<option value="${x.id}">${x.name}</option>`).join('');
+  $('#songSel').onchange=e=>setMusic(e.target.value);
   const setSnowBtn=()=>$('#snowBtn').textContent=state.snow?'❄️ 눈 끄기':'❄️ 눈 켜기';setSnowBtn();
   $('#snowBtn').onclick=()=>{state.snow=!state.snow;setSnowBtn();savePrefs()};
   $('#fsBtn').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){toast('전체 화면을 쓸 수 없어요')}};
@@ -923,6 +996,7 @@ function init(){
     if(onScreen('s-cam')&&e.code==='Space'){e.preventDefault();if(state.manualResolve)state.manualResolve();else if(!state.shooting)shootAll();return}
     if(onScreen('s-cam')&&e.key==='Escape'&&state.shooting){cancelShooting();setCamIdle();toast('촬영을 멈췄어요');return}
     if(onScreen('s-select')&&e.key==='Enter'&&state.selected.length===4){e.preventDefault();goEditor();return}
+    if(onScreen('s-frame')&&e.key==='Enter'){e.preventDefault();$('#goShootBtn').click();return}
     if(!onScreen('s-edit'))return;
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();return}
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save('png');return}
@@ -934,7 +1008,7 @@ function init(){
   addEventListener('beforeunload',e=>{if(state.shots.length&&!onScreen('s-intro')){e.preventDefault();e.returnValue=''}});
   if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener('loadingdone',()=>{if(onScreen('s-edit')){render();buildTiles()}renderIntro()});
   renderIntro();markAll();
-  window.__merrycut={state,compose,getLayout,PRESETS,BGS,TOPS,CORNERS,BOTTOMS,BORDERS,TITLE_FONTS,DATE_FMTS,cfgFromPreset,goEditor,render,buildTiles,setBg,applyPreset};
+  window.__merrycut={SONGS,CHORDS,hz,parseSeq,goFrame,refreshPreviews,state,compose,getLayout,PRESETS,BGS,TOPS,CORNERS,BOTTOMS,BORDERS,TITLE_FONTS,DATE_FMTS,cfgFromPreset,goEditor,render,buildTiles,setBg,applyPreset};
 }
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(init,init);
 })();
