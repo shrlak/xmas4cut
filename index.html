@@ -176,6 +176,25 @@
     padding:12px 20px;border-radius:999px;opacity:0;transition:.25s;z-index:10;pointer-events:none}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   #printArea{display:none}
+  .modal{position:fixed;inset:0;background:rgba(5,10,25,.72);display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}
+  .modal[hidden]{display:none}
+  .modal-card{position:relative;background:#16264a;border:1px solid var(--line);border-radius:22px;padding:26px 30px;max-width:440px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .modal-card h2{margin:0 0 6px;font-weight:normal;font-size:26px}
+  .modal-card p{color:var(--muted);margin:0 0 12px;line-height:1.6;font-size:15px}
+  .modal-card .close{position:absolute;right:12px;top:10px;background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer}
+  #qr{display:block;margin:6px auto 12px;width:260px;height:260px;background:#fff;border-radius:12px;image-rendering:pixelated}
+  .share-status{min-height:24px;font-size:16px;color:var(--gold);margin-bottom:8px}
+  .bottom .qrbtn{grid-column:1/-1;padding:12px}
+  .recv{max-width:520px;margin:0 auto;text-align:center}
+  .recv h2{font-family:'Mountains of Christmas','Dancing Script',cursive;font-size:52px;margin:0;color:#fff}
+  .recv .status{color:var(--gold);font-size:18px;margin:8px 0 14px;min-height:26px}
+  .bar{height:12px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin:0 0 20px}
+  .bar div{height:100%;width:0;background:linear-gradient(90deg,#e8384a,#f2c14e);transition:width .2s}
+  .recv-item{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:16px}
+  .recv-item img,.recv-item video{max-width:100%;max-height:70vh;border-radius:8px;display:block;margin:0 auto 12px;background:#000}
+  .recv-item .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .recv-item .primary{font-size:17px;padding:12px 20px}
+  .recv .small{text-align:center}
   @media print{
     body{background:#fff}
     .app,#snow,.toast{display:none!important}
@@ -203,8 +222,6 @@
   <header>
     <div class="logo" id="home" title="처음으로">Merry Cut <small>크리스마스 네컷</small></div>
     <div class="hdr-btns">
-      <button class="iconbtn" id="snowBtn" title="배경 눈 켜기/끄기">❄️ 눈 끄기</button>
-      <select class="iconbtn" id="songSel" title="캐럴 고르기" aria-label="캐럴 고르기"></select>
       <button class="iconbtn" id="fsBtn" title="전체 화면">⛶ 전체 화면</button>
     </div>
   </header>
@@ -381,7 +398,9 @@
             </div>
           </div>
           <div class="bottom">
+            <button class="primary green qrbtn" id="qrBtn">📱 QR로 핸드폰에 받기</button>
             <button class="primary" id="saveBtn">💾 사진 저장하기 (PNG)</button>
+            <button class="secondary" id="vidBtn">🎬 촬영 영상 저장</button>
             <button class="secondary" id="jpgBtn">JPG로 저장</button>
             <button class="secondary" id="copyBtn">📋 복사하기</button>
             <button class="secondary" id="printBtn">🖨️ 인쇄하기</button>
@@ -392,11 +411,33 @@
         </div>
       </div>
     </section>
+    <!-- phone: receive -->
+    <section class="screen" id="s-receive">
+      <div class="recv">
+        <h2>Merry Cut</h2>
+        <div class="status" id="recvStatus">컴퓨터와 연결하고 있어요…</div>
+        <div class="bar"><div id="recvBar"></div></div>
+        <div id="recvList"></div>
+        <p class="small" id="recvTip">아이폰은 <b>사진 앱에 저장</b>을 누른 뒤 "이미지 저장" 또는 "비디오 저장"을 고르면 사진 앱에 들어가요. 사진을 길게 눌러 저장할 수도 있어요.</p>
+      </div>
+    </section>
   </main>
+</div>
+<div class="modal" id="shareModal" hidden>
+  <div class="modal-card">
+    <button class="close" id="shareClose" aria-label="닫기">✕</button>
+    <h2>핸드폰으로 받기</h2>
+    <p>핸드폰 카메라로 QR을 찍으면<br>네컷 사진과 촬영 영상을 받을 수 있어요.</p>
+    <canvas id="qr" width="260" height="260"></canvas>
+    <div class="share-status" id="shareStatus"></div>
+    <p class="small">받는 동안 이 창을 열어 두세요. 컴퓨터와 같은 와이파이에 연결된 핸드폰이 가장 잘 받아요. 여러 명이 차례로 찍어도 돼요.</p>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 <div id="printArea"><img id="printImg" alt=""></div>
 
+<script src="lib/qrcode.js"></script>
+<script src="lib/peerjs.min.js"></script>
 <script>
 (() => {
 'use strict';
@@ -433,13 +474,13 @@ const LIGHT_BGS=['candy','cream','whitesnow','pastel'];
 const DEFAULT_CFG={layout:'strip',preset:'snownight',bg:'snownight',bgColor:'#2a4d7a',top:['moon'],corner:'none',bottom:'snowflakes',
   border:'line',borderColor:'#ffffff',titleText:'Merry Christmas',titleFont:'xmas',titleColor:'#ffffff',textColor:'#cfe0ff',
   message:'우리의 크리스마스',dateOn:true,dateFmt:'dot',brandOn:true,filter:'none'};
-const state={stream:null,demo:false,timer:5,mirror:true,guide:false,sound:true,snow:true,
+const state={stream:null,demo:false,timer:5,mirror:true,guide:false,sound:true,snow:true,videoBlob:null,videoExt:'webm',
   shots:[],selected:[],stickers:[],active:-1,shooting:false,retake:-1,orderPick:-1,bgImg:null,
   cfg:{...DEFAULT_CFG,top:[...DEFAULT_CFG.top]},history:[],manualResolve:null};
 function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('merrycut:v1')||'null');if(!p)return;
   if(p.cfg){Object.assign(state.cfg,p.cfg);if(!Array.isArray(state.cfg.top))state.cfg.top=[];if(state.cfg.bg==='image')state.cfg.bg='snownight'}
-  ['timer','mirror','guide','sound','snow'].forEach(k=>{if(k in p)state[k]=p[k]})}catch(e){}}
-function savePrefs(){try{localStorage.setItem('merrycut:v1',JSON.stringify({cfg:state.cfg,timer:state.timer,mirror:state.mirror,guide:state.guide,sound:state.sound,snow:state.snow}))}catch(e){}}
+  ['timer','mirror','guide','sound'].forEach(k=>{if(k in p)state[k]=p[k]})}catch(e){}}
+function savePrefs(){try{localStorage.setItem('merrycut:v1',JSON.stringify({cfg:state.cfg,timer:state.timer,mirror:state.mirror,guide:state.guide,sound:state.sound}))}catch(e){}}
 
 /* ================= utils ================= */
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -480,21 +521,24 @@ function isLight(cfg){return LIGHT_BGS.includes(cfg.bg)||(cfg.bg==='custom'&&lum
 let actx=null;
 function ac(){try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}return actx}
 function beep(freq=880,dur=0.12,vol=0.18){const a=ac();if(!a||!state.sound)return;const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=freq;
-  g.gain.setValueAtTime(vol,a.currentTime);g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+dur);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+dur)}
+  g.gain.setValueAtTime(vol,a.currentTime);g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+dur);o.connect(g).connect(a.destination);if(music.dest)g.connect(music.dest);o.start();o.stop(a.currentTime+dur)}
 function shutter(){const a=ac();if(!a||!state.sound)return;const len=Math.floor(a.sampleRate*0.18),b=a.createBuffer(1,len,a.sampleRate),d=b.getChannelData(0);
   for(let i=0;i<len;i++){const t=i/len;d[i]=(Math.random()*2-1)*Math.pow(1-t,3)*(t<0.05?1:0.6)}
   const s=a.createBufferSource(),g=a.createGain(),f=a.createBiquadFilter();f.type='highpass';f.frequency.value=900;g.gain.value=0.5;
-  s.buffer=b;s.connect(f).connect(g).connect(a.destination);s.start()}
-// Carols: traditional melodies, all public domain. Played as a soft music box with chords.
+  s.buffer=b;s.connect(f).connect(g).connect(a.destination);if(music.dest)g.connect(music.dest);s.start()}
+// Carol medley: traditional melodies, all public domain, arranged for a small synth orchestra
+// (strings, lead, glockenspiel, bass, timpani, sleigh bells). Plays from the first click and loops.
 const SONGS=[
-  {id:'off',name:'🔕 캐럴 끄기'},
-  {id:'silent',name:'🎵 고요한 밤',bpm:76,oct:0,
+  {id:'silent',name:'고요한 밤',bpm:70,oct:0,glock:false,timp:false,
     mel:'G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1.5 G4:.5 E4:1 G4:1.5 F4:.5 D4:1 C4:3 R:3',
     ch:'C:12 G:6 C:6 F:6 C:6 F:6 C:6 G:3 G7:3 C:9 G7:3 C:3 R:3'},
-  {id:'wish',name:'🎵 We Wish You',bpm:120,oct:0,
-    mel:'G4:1 C5:1 C5:.5 D5:.5 C5:.5 B4:.5 A4:1 A4:1 A4:1 D5:1 D5:.5 E5:.5 D5:.5 C5:.5 B4:1 G4:1 G4:1 E5:1 E5:.5 F5:.5 E5:.5 D5:.5 C5:1 A4:1 G4:.5 G4:.5 A4:1 D5:1 B4:1 C5:2 R:1',
-    ch:'R:1 C:3 F:3 D7:3 G:3 E7:3 Am:3 F:1 G7:2 C:3'},
-  {id:'jingle',name:'🎵 징글벨',bpm:132,oct:1,
+  {id:'wish',name:'We Wish You a Merry Christmas',bpm:116,oct:0,glock:true,timp:true,
+    mel:'G4:1 C5:1 C5:.5 D5:.5 C5:.5 B4:.5 A4:1 A4:1 A4:1 D5:1 D5:.5 E5:.5 D5:.5 C5:.5 B4:1 G4:1 G4:1 E5:1 E5:.5 F5:.5 E5:.5 D5:.5 C5:1 A4:1 G4:.5 G4:.5 A4:1 D5:1 B4:1 C5:2 G4:1 C5:1 C5:.5 D5:.5 C5:.5 B4:.5 A4:1 A4:1 A4:1 D5:1 D5:.5 E5:.5 D5:.5 C5:.5 B4:1 G4:1 G4:1 E5:1 E5:.5 F5:.5 E5:.5 D5:.5 C5:1 A4:1 G4:.5 G4:.5 A4:1 D5:1 B4:1 C5:3',
+    ch:'R:1 C:3 F:3 D7:3 G:3 E7:3 Am:3 F:1 G7:2 C:3 C:3 F:3 D7:3 G:3 E7:3 Am:3 F:1 G7:2 C:3'},
+  {id:'deck',name:'Deck the Halls',bpm:118,oct:1,glock:true,timp:true,
+    mel:'G4:1.5 F4:.5 E4:1 D4:1 C4:1 D4:1 E4:1 C4:1 D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 C4:1 B3:1 C4:2 G4:1.5 F4:.5 E4:1 D4:1 C4:1 D4:1 E4:1 C4:1 D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 C4:1 B3:1 C4:2 D4:1.5 E4:.5 F4:1 D4:1 E4:1.5 F4:.5 G4:1 D4:1 E4:.5 F#4:.5 G4:1 A4:.5 B4:.5 C5:1 B4:1 A4:1 G4:2 G4:1.5 F4:.5 E4:1 D4:1 C4:1 D4:1 E4:1 C4:1 A4:.5 A4:.5 A4:.5 A4:.5 G4:1.5 F4:.5 E4:1 D4:1 C4:2 R:2',
+    ch:'C:4 C:4 G7:2 C:2 C:1 G:1 C:2 C:4 C:4 G7:2 C:2 C:1 G:1 C:2 G:4 C:2 G:2 D7:2 G:2 D7:2 G:2 C:4 C:4 F:2 C:2 C:1 G7:1 C:2 R:2'},
+  {id:'jingle',name:'징글벨',bpm:138,oct:1,glock:true,timp:true,sleigh:true,
     mel:'E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2 E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 G4:1 G4:1 F4:1 D4:1 C4:4',
     ch:'C:16 F:4 C:4 D7:4 G:4 C:16 F:4 C:4 G7:4 C:4'},
 ];
@@ -502,30 +546,118 @@ const SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 function hz(n){const m=/^([A-G])(#|b)?(-?\d)$/.exec(n);const midi=12*(+m[3]+1)+SEMI[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0);return 440*Math.pow(2,(midi-69)/12)}
 const CHORDS={C:['C','E','G'],F:['F','A','C'],G:['G','B','D'],G7:['G','B','F'],D7:['D','F#','C'],E7:['E','G#','D'],Am:['A','C','E']};
 const parseSeq=(str)=>str.trim().split(/\s+/).map(t=>{const [n,d]=t.split(':');return [n,+d]});
-const music={song:'off',timer:null,master:null};
-function reverb(a){const len=Math.floor(a.sampleRate*2.4),buf=a.createBuffer(2,len,a.sampleRate);
-  for(let c=0;c<2;c++){const d=buf.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.2)}
+const music={started:false,idx:0,timer:null,bus:null,dest:null,noise:null};
+function reverb(a,sec){const len=Math.floor(a.sampleRate*sec),buf=a.createBuffer(2,len,a.sampleRate);
+  for(let c=0;c<2;c++){const d=buf.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}
   const cv=a.createConvolver();cv.buffer=buf;return cv}
-function musicBox(a,out,f,t,vol){ // soft tine: fundamental + faint overtones, quick attack, long fade
-  const g=a.createGain();g.connect(out);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.006);g.gain.exponentialRampToValueAtTime(0.0001,t+2.2);
-  [[1,1,'sine'],[2,0.16,'sine'],[4.02,0.05,'sine']].forEach(([m,v,ty])=>{const o=a.createOscillator(),og=a.createGain();o.type=ty;o.frequency.value=f*m;og.gain.value=v;
-    if(m>1){og.gain.setValueAtTime(v,t);og.gain.exponentialRampToValueAtTime(0.0001,t+0.5)}o.connect(og).connect(g);o.start(t);o.stop(t+2.3)})}
-function padNote(a,out,f,t,dur,vol){const o=a.createOscillator(),g=a.createGain(),lp=a.createBiquadFilter();o.type='triangle';o.frequency.value=f;lp.type='lowpass';lp.frequency.value=900;
-  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(0.25,dur*0.3));g.gain.setValueAtTime(vol,t+dur*0.8);g.gain.exponentialRampToValueAtTime(0.0001,t+dur+0.4);
-  o.connect(lp).connect(g).connect(out);o.start(t);o.stop(t+dur+0.5)}
-function playSong(id){const a=ac(),S=SONGS.find(x=>x.id===id);if(!a||!music.master||!S||!S.mel)return;
-  const beat=60/S.bpm,mul=Math.pow(2,S.oct||0);let t=a.currentTime+0.15;const t0=t;
-  for(const [n,b] of parseSeq(S.mel)){if(n!=='R')musicBox(a,music.master,hz(n)*mul,t,0.32);t+=b*beat}
-  const end=t;t=t0;
-  for(const [c,b] of parseSeq(S.ch)){const ch=CHORDS[c];if(ch){const dur=b*beat;
-    padNote(a,music.master,hz(ch[0]+'2')*2,t,dur,0.05);
-    ch.forEach(n=>padNote(a,music.master,hz(n+(SEMI[n[0]]>=5?'3':'4')),t,dur,0.022))}
-    t+=b*beat}
-  music.timer=setTimeout(()=>{if(music.song===id)playSong(id)},(end-a.currentTime+beat*2)*1000)}
-function setMusic(id){clearTimeout(music.timer);if(music.master){try{const m=music.master,a=ac();m.gain.setTargetAtTime(0,a.currentTime,0.08);setTimeout(()=>m.disconnect(),400)}catch(e){}music.master=null}
-  music.song=id;$('#songSel').value=id;if(id==='off')return;
-  const a=ac();if(!a)return;const m=a.createGain();m.gain.value=0.55;const comp=a.createDynamicsCompressor();const wet=a.createGain();wet.gain.value=0.35;const rv=reverb(a);
-  m.connect(comp);m.connect(rv);rv.connect(wet).connect(comp);comp.connect(a.destination);music.master=m;playSong(id)}
+function env(a,g,t,atk,dur,rel,vol){g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol,t+atk);g.gain.setValueAtTime(vol,t+Math.max(atk,dur));g.gain.exponentialRampToValueAtTime(0.0001,t+Math.max(atk,dur)+rel)}
+function strings(a,out,f,t,dur,vol){const g=a.createGain(),lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1500;lp.Q.value=0.5;lp.connect(g).connect(out);
+  env(a,g,t,Math.min(0.45,dur*0.4),dur,0.9,vol);
+  [-9,0,9].forEach(c=>{const o=a.createOscillator();o.type='sawtooth';o.frequency.value=f;o.detune.value=c;o.connect(lp);o.start(t);o.stop(t+dur+1.1)})}
+function lead(a,out,f,t,dur,vol){const g=a.createGain(),lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;lp.connect(g).connect(out);
+  env(a,g,t,0.05,dur*0.9,0.3,vol);
+  const lfo=a.createOscillator(),lg=a.createGain();lfo.frequency.value=5.2;lg.gain.setValueAtTime(0,t);lg.gain.linearRampToValueAtTime(f*0.005,t+Math.min(0.4,dur));lfo.connect(lg);lfo.start(t);lfo.stop(t+dur+0.4);
+  [['sawtooth',-5,0.5],['sawtooth',5,0.5],['triangle',0,0.8]].forEach(([ty,c,v])=>{const o=a.createOscillator(),og=a.createGain();o.type=ty;o.frequency.value=f;o.detune.value=c;og.gain.value=v;lg.connect(o.frequency);o.connect(og).connect(lp);o.start(t);o.stop(t+dur+0.4)})}
+function glock(a,out,f,t,vol){const g=a.createGain();g.connect(out);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.004);g.gain.exponentialRampToValueAtTime(0.0001,t+1.4);
+  [[1,1],[2.76,0.25],[5.4,0.08]].forEach(([m,v])=>{const o=a.createOscillator(),og=a.createGain();o.type='sine';o.frequency.value=f*m;og.gain.value=v;o.connect(og).connect(g);o.start(t);o.stop(t+1.5)})}
+function bass(a,out,f,t,dur,vol){const g=a.createGain(),lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=450;lp.connect(g).connect(out);env(a,g,t,0.06,dur*0.85,0.5,vol);
+  ['sawtooth','sine'].forEach(ty=>{const o=a.createOscillator();o.type=ty;o.frequency.value=f;o.connect(lp);o.start(t);o.stop(t+dur+0.6)})}
+function timpani(a,out,f,t,vol){const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.setValueAtTime(f*1.6,t);o.frequency.exponentialRampToValueAtTime(f,t+0.07);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.008);g.gain.exponentialRampToValueAtTime(0.0001,t+1.1);o.connect(g).connect(out);o.start(t);o.stop(t+1.2)}
+function sleigh(a,out,t,vol){if(!music.noise){const len=Math.floor(a.sampleRate*0.12),b=a.createBuffer(1,len,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2);music.noise=b}
+  const s=a.createBufferSource(),hp=a.createBiquadFilter(),g=a.createGain();hp.type='highpass';hp.frequency.value=6500;g.gain.value=vol;s.buffer=music.noise;s.connect(hp).connect(g).connect(out);s.start(t)}
+function scheduleSong(S,t0){const a=ac(),out=music.bus;const beat=60/S.bpm,mul=Math.pow(2,S.oct||0);let t=t0;
+  for(const [n,b] of parseSeq(S.mel)){if(n!=='R'){const f=hz(n)*mul;lead(a,out,f,t,b*beat,0.07);if(S.glock)glock(a,out,f*2,t,0.035)}t+=b*beat}
+  const end=t;t=t0;let first=true;
+  for(const [c,b] of parseSeq(S.ch)){const ch=CHORDS[c],dur=b*beat;if(ch){
+    ch.forEach(n=>strings(a,out,hz(n+(SEMI[n[0]]>=5?'3':'4')),t,dur,0.018));
+    strings(a,out,hz(ch[0]+'4')*(SEMI[ch[0][0]]>=5?1:2),t,dur,0.008);
+    bass(a,out,hz(ch[0]+'2'),t,dur,0.11);
+    if(S.timp&&(first||b>=2))timpani(a,out,hz(ch[0]+'2'),t,0.22)}
+    first=false;t+=dur}
+  if(S.sleigh)for(let x=t0;x<end-0.01;x+=beat/2)sleigh(a,out,x,(Math.round((x-t0)/beat*2)%2)?0.05:0.09);
+  return end}
+function nextSong(t0){if(!music.bus)return;const S=SONGS[music.idx%SONGS.length];music.idx++;
+  const end=scheduleSong(S,t0),gap=60/S.bpm*2.5;
+  music.timer=setTimeout(()=>nextSong(end+gap),Math.max(0,(end-ac().currentTime-1.5)*1000))}
+function startMusic(){if(music.started)return;const a=ac();if(!a)return;music.started=true;
+  const bus=a.createGain();bus.gain.value=0.9;const comp=a.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;
+  const master=a.createGain();master.gain.value=0.55;const rv=reverb(a,3.2),wet=a.createGain();wet.gain.value=0.42;
+  bus.connect(comp);bus.connect(rv);rv.connect(wet).connect(comp);comp.connect(master).connect(a.destination);
+  try{music.dest=a.createMediaStreamDestination();master.connect(music.dest)}catch(e){music.dest=null}
+  music.bus=bus;nextSong(a.currentTime+0.2)}
+
+/* ================= video recording ================= */
+const rec={mr:null,chunks:[],raf:0,flash:0,mime:''};
+function pickMime(){const list=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  for(const m of list){try{if(MediaRecorder.isTypeSupported(m))return m}catch(e){}}return ''}
+function startRec(){stopRec(false);if(!window.MediaRecorder)return;const v=$('#video');
+  const c=document.createElement('canvas');c.width=720;c.height=540;const x=c.getContext('2d');
+  const draw=()=>{const vw=v.videoWidth||1280,vh=v.videoHeight||960,r=Math.max(720/vw,540/vh),w=vw*r,h=vh*r;
+    x.save();x.fillStyle='#000';x.fillRect(0,0,720,540);if(state.mirror){x.translate(720,0);x.scale(-1,1)}
+    try{x.filter=(FILTERS.find(f=>f.id===state.cfg.filter)||FILTERS[0]).css}catch(e){}
+    try{x.drawImage(v,(720-w)/2,(540-h)/2,w,h)}catch(e){}x.restore();x.filter='none';
+    const cnt=$('#count').textContent;if(cnt&&cnt.length<=2){x.save();x.font="bold 170px 'Jua', sans-serif";x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.shadowColor='rgba(0,0,0,.5)';x.shadowBlur=24;x.fillText(cnt,360,280);x.restore()}
+    x.save();x.font="16px 'Jua', sans-serif";x.fillStyle='rgba(255,255,255,.85)';x.fillText($('#shotLabel').textContent,18,32);x.textAlign='right';x.font="22px 'Mountains of Christmas', cursive";x.fillText('Merry Cut',702,522);x.restore();
+    if(rec.flash>0){x.fillStyle=`rgba(255,255,255,${rec.flash})`;x.fillRect(0,0,720,540);rec.flash=Math.max(0,rec.flash-0.08)}
+    rec.raf=requestAnimationFrame(draw)};
+  draw();
+  try{const tracks=[...c.captureStream(30).getVideoTracks()];if(music.dest)tracks.push(...music.dest.stream.getAudioTracks());
+    rec.mime=pickMime();rec.chunks=[];rec.mr=new MediaRecorder(new MediaStream(tracks),rec.mime?{mimeType:rec.mime,videoBitsPerSecond:2500000}:{});
+    rec.mr.ondataavailable=e=>{if(e.data&&e.data.size)rec.chunks.push(e.data)};rec.mr.start(1000)}catch(e){console.warn('rec',e);cancelAnimationFrame(rec.raf);rec.mr=null}}
+function stopRec(keep){return new Promise(res=>{cancelAnimationFrame(rec.raf);const mr=rec.mr;rec.mr=null;if(!mr||mr.state==='inactive'){res();return}
+  mr.onstop=()=>{if(keep&&rec.chunks.length){const type=(mr.mimeType||rec.mime||'video/webm').split(';')[0];state.videoBlob=new Blob(rec.chunks,{type});state.videoExt=type.includes('mp4')?'mp4':'webm'}rec.chunks=[];res()};
+  try{mr.stop()}catch(e){res()}})}
+
+/* ================= send to phone (QR + WebRTC, no server storage) ================= */
+const share={peer:null,id:null};
+function shareStatus(t){$('#shareStatus').textContent=t}
+function receiveURL(id){return location.origin+location.pathname+'?get='+encodeURIComponent(id)}
+function drawQR(text){const q=qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount(),c=$('#qr'),x=c.getContext('2d'),q4=4,cell=Math.floor(c.width/(n+q4*2)),off=Math.floor((c.width-cell*n)/2);
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#111';for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(off+k*cell,off+r*cell,cell,cell)}
+async function buildFiles(){const c=exportCanvas();const photo=await new Promise(r=>c.toBlob(r,'image/png'));const st=stamp();const files=[];
+  if(photo)files.push({name:`merrycut-${st}.png`,type:'image/png',blob:photo});
+  if(state.videoBlob)files.push({name:`merrycut-${st}.${state.videoExt}`,type:state.videoBlob.type,blob:state.videoBlob});return files}
+function sendTo(conn){let alive=true;conn.on('close',()=>alive=false);
+  conn.on('open',async()=>{try{shareStatus('핸드폰이 연결됐어요. 보내는 중…');const files=await buildFiles();
+    conn.send(JSON.stringify({t:'meta',files:files.map(f=>({name:f.name,type:f.type,size:f.blob.size}))}));
+    const CH=64000;for(const f of files){const buf=await f.blob.arrayBuffer();
+      for(let o=0;o<buf.byteLength;o+=CH){if(!alive)return;while(conn.dataChannel&&conn.dataChannel.bufferedAmount>4e6){await sleep(25);if(!alive)return}conn.send(buf.slice(o,o+CH))}}
+    conn.send(JSON.stringify({t:'done'}));shareStatus('보냈어요 ✓ 다른 핸드폰도 QR을 찍으면 받을 수 있어요')}catch(e){console.warn(e);shareStatus('보내다가 끊겼어요. QR을 다시 찍어 주세요')}})}
+function openShare(){$('#shareModal').hidden=false;
+  if(!window.Peer||!window.qrcode){shareStatus('QR 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요');return}
+  if(share.peer&&!share.peer.destroyed&&share.id&&!share.peer.disconnected){drawQR(receiveURL(share.id));shareStatus('QR을 찍어 주세요');return}
+  if(share.peer&&!share.peer.destroyed&&share.peer.disconnected){try{share.peer.reconnect();shareStatus('다시 연결하는 중…');return}catch(e){}}
+  const x=$('#qr').getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,260,260);shareStatus('QR을 만드는 중…');
+  try{share.peer=new Peer({debug:0});
+    share.peer.on('open',id=>{share.id=id;drawQR(receiveURL(id));shareStatus('QR을 찍어 주세요')});
+    share.peer.on('connection',conn=>sendTo(conn));
+    share.peer.on('error',e=>{console.warn(e);shareStatus('연결 서버에 닿지 못했어요. 잠시 뒤 다시 눌러 주세요');try{share.peer.destroy()}catch(_){}share.peer=null})}catch(e){shareStatus('이 브라우저에서는 QR 받기를 쓸 수 없어요')}}
+
+/* ---- phone side ---- */
+function startReceive(id){show('s-receive');const st=$('#recvStatus'),bar=$('#recvBar'),list=$('#recvList');
+  if(!window.Peer){st.textContent='받기 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.';return}
+  let files=[],cur=0,parts=[],curGot=0,total=0,got=0,opened=false;
+  const peer=new Peer({debug:0});
+  const fail=(t)=>{st.textContent=t};
+  const slow=setTimeout(()=>{if(!opened)fail('연결이 오래 걸려요. 핸드폰을 컴퓨터와 같은 와이파이에 연결하고 QR을 다시 찍어 주세요.')},20000);
+  peer.on('error',e=>{console.warn(e);fail(e&&e.type==='peer-unavailable'?'QR이 만료됐어요. 컴퓨터에서 QR을 다시 열고 찍어 주세요.':'연결하지 못했어요. 같은 와이파이에서 QR을 다시 찍어 주세요.')});
+  peer.on('open',()=>{const conn=peer.connect(id,{serialization:'raw',reliable:true});
+    conn.on('open',()=>{opened=true;clearTimeout(slow);st.textContent='받는 중…'});
+    conn.on('close',()=>{if(cur<files.length)fail('연결이 끊겼어요. QR을 다시 찍어 주세요.')});
+    conn.on('data',d=>{
+      if(typeof d==='string'){const m=JSON.parse(d);if(m.t==='meta'){files=m.files;total=files.reduce((x,f)=>x+f.size,0);cur=0;parts=[];curGot=0;got=0;list.innerHTML=''}
+        if(m.t==='done'){bar.style.width='100%';st.textContent='다 받았어요 🎄 아래 버튼으로 저장해 주세요'}return}
+      const n=d.byteLength!=null?d.byteLength:(d.size||0);parts.push(d);curGot+=n;got+=n;bar.style.width=(total?got/total*100:0)+'%';
+      while(cur<files.length&&curGot>=files[cur].size){const f=files[cur];showFile(f,new Blob(parts,{type:f.type}));cur++;parts=[];curGot=0}})});
+  function showFile(f,blob){const url=URL.createObjectURL(blob),isV=f.type.startsWith('video');const box=document.createElement('div');box.className='recv-item';
+    const media=document.createElement(isV?'video':'img');media.src=url;if(isV){media.controls=true;media.playsInline=true;media.setAttribute('playsinline','')}else media.alt='네컷 사진';box.appendChild(media);
+    const row=document.createElement('div');row.className='row';
+    const file=new File([blob],f.name,{type:f.type});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){const b=document.createElement('button');b.className='primary';b.textContent=isV?'🎬 영상 사진 앱에 저장':'📲 사진 앱에 저장';
+      b.onclick=()=>navigator.share({files:[file]}).catch(()=>{});row.appendChild(b)}
+    const dl=document.createElement('a');dl.className='secondary';dl.href=url;dl.download=f.name;dl.textContent=isV?'⬇️ 영상 다운로드':'⬇️ 사진 다운로드';dl.style.textDecoration='none';dl.style.display='inline-block';row.appendChild(dl);
+    box.appendChild(row);list.appendChild(box)}}
 
 /* ================= filters ================= */
 const filterCache=new Map();
@@ -795,7 +927,7 @@ async function openCamera(demo,deviceId){
     $('#demoRow').style.display='flex';if(!onScreen('s-intro'))show('s-intro')}
 }
 function stopCamera(){if(state.stream){state.stream.getTracks().forEach(t=>t.stop());state.stream=null}state.demo=false}
-function resetShots(){state.shots=[];state.selected=[];state.retake=-1;filterCache.clear();renderThumbs();setCamIdle()}
+function resetShots(){state.videoBlob=null;state.shots=[];state.selected=[];state.retake=-1;filterCache.clear();renderThumbs();setCamIdle()}
 function setCamIdle(){$('#shotLabel').textContent=state.retake>=0?`${state.retake+1}번 컷을 다시 찍어요`:'준비되면 촬영 버튼을 눌러요';
   $('#shootBtn').disabled=false;$('#shootBtn').textContent=state.retake>=0?`${state.retake+1}번 컷 다시 찍기`:'촬영 시작'}
 function thumbURL(c,w=320){const t=document.createElement('canvas');t.width=w;t.height=Math.round(w*c.height/c.width);t.getContext('2d').drawImage(c,0,0,t.width,t.height);return t.toDataURL('image/jpeg',0.8)}
@@ -810,19 +942,19 @@ async function countdown(){const cnt=$('#count');
   if(state.timer===0){cnt.classList.add('small');cnt.textContent='화면을 누르거나 Space';await new Promise(r=>state.manualResolve=r);state.manualResolve=null;cnt.classList.remove('small');cnt.textContent='';return}
   for(let s=state.timer;s>=1;s--){if(!state.shooting)break;cnt.textContent=s;cnt.classList.remove('pop');void cnt.offsetWidth;cnt.classList.add('pop');beep(s===1?1320:880);await sleep(1000)}
   cnt.textContent=''}
-function flash(){shutter();const fl=$('#flash');fl.classList.remove('on');void fl.offsetWidth;fl.classList.add('on')}
+function flash(){shutter();rec.flash=1;const fl=$('#flash');fl.classList.remove('on');void fl.offsetWidth;fl.classList.add('on')}
 async function shootAll(){
   if(state.shooting)return;ac();
   if(state.retake>=0)return shootOne(state.retake);
-  state.shooting=true;resetShots();$('#changeFrameBtn').disabled=true;$('#shootBtn').disabled=true;$('#shootBtn').textContent='촬영 중…';
+  state.shooting=true;resetShots();startRec();$('#changeFrameBtn').disabled=true;$('#shootBtn').disabled=true;$('#shootBtn').textContent='촬영 중…';
   for(let i=0;i<SHOTS;i++){
     $('#shotLabel').textContent=`${i+1} / ${SHOTS}`;await countdown();if(!state.shooting)return;
     flash();state.shots.push(capture());renderThumbs();await sleep(state.timer===0?250:700);if(!state.shooting)return}
-  state.shooting=false;$('#changeFrameBtn').disabled=false;$('#shotLabel').textContent='촬영 끝!';await sleep(350);goSelect()}
+  state.shooting=false;$('#changeFrameBtn').disabled=false;$('#shotLabel').textContent='촬영 끝!';await sleep(500);await stopRec(true);goSelect()}
 async function shootOne(i){state.shooting=true;$('#shootBtn').disabled=true;$('#shotLabel').textContent=`${i+1}번 컷`;
   await countdown();if(!state.shooting)return;flash();state.shots[i]=capture();clearCacheFor(i);renderThumbs();await sleep(500);
   state.shooting=false;state.retake=-1;goSelect()}
-function cancelShooting(){state.shooting=false;$('#changeFrameBtn').disabled=false;if(state.manualResolve)state.manualResolve();$('#count').textContent='';$('#count').classList.remove('small')}
+function cancelShooting(){if(state.shooting&&state.retake<0)stopRec(false);state.shooting=false;$('#changeFrameBtn').disabled=false;if(state.manualResolve)state.manualResolve();$('#count').textContent='';$('#count').classList.remove('small')}
 
 /* ================= select ================= */
 function goSelect(){
@@ -986,10 +1118,9 @@ function init(){
   $('#resetBtn').onclick=()=>{state.cfg=cfgFromPreset('snownight',{...DEFAULT_CFG,layout:state.cfg.layout});state.bgImg=null;snapshot();state.stickers=[];state.active=-1;markAll();buildTiles();render();toast('꾸미기를 처음 상태로 돌렸어요')};
   $('#saveBtn').onclick=()=>save('png');$('#jpgBtn').onclick=()=>save('jpg');$('#copyBtn').onclick=copyImg;$('#printBtn').onclick=printImg;$('#rawBtn').onclick=saveRaw;
   // header
-  $('#songSel').innerHTML=SONGS.map(x=>`<option value="${x.id}">${x.name}</option>`).join('');
-  $('#songSel').onchange=e=>setMusic(e.target.value);
-  const setSnowBtn=()=>$('#snowBtn').textContent=state.snow?'❄️ 눈 끄기':'❄️ 눈 켜기';setSnowBtn();
-  $('#snowBtn').onclick=()=>{state.snow=!state.snow;setSnowBtn();savePrefs()};
+  $('#qrBtn').onclick=openShare;$('#shareClose').onclick=()=>$('#shareModal').hidden=true;
+  $('#shareModal').onclick=e=>{if(e.target.id==='shareModal')$('#shareModal').hidden=true};
+  $('#vidBtn').onclick=()=>{if(!state.videoBlob){toast('8장을 한 번에 찍으면 촬영 영상이 생겨요');return}download(state.videoBlob,`merrycut-${stamp()}.${state.videoExt}`);toast('촬영 영상을 저장했어요 🎬')};
   $('#fsBtn').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){toast('전체 화면을 쓸 수 없어요')}};
   // keyboard
   addEventListener('keydown',e=>{const tag=document.activeElement&&document.activeElement.tagName;if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
@@ -1005,10 +1136,13 @@ function init(){
     if(e.key==='Escape'){state.active=-1;render();return}
     const st=e.shiftKey?0.02:0.005,mv={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key];
     if(mv){e.preventDefault();const s=state.stickers[state.active];s.x=Math.min(1,Math.max(0,s.x+mv[0]));s.y=Math.min(1,Math.max(0,s.y+mv[1]));render()}});
-  addEventListener('beforeunload',e=>{if(state.shots.length&&!onScreen('s-intro')){e.preventDefault();e.returnValue=''}});
+  addEventListener('beforeunload',e=>{if(state.shots.length&&!onScreen('s-intro')&&!onScreen('s-receive')){e.preventDefault();e.returnValue=''}});
   if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener('loadingdone',()=>{if(onScreen('s-edit')){render();buildTiles()}renderIntro()});
   renderIntro();markAll();
-  window.__merrycut={SONGS,CHORDS,hz,parseSeq,goFrame,refreshPreviews,state,compose,getLayout,PRESETS,BGS,TOPS,CORNERS,BOTTOMS,BORDERS,TITLE_FONTS,DATE_FMTS,cfgFromPreset,goEditor,render,buildTiles,setBg,applyPreset};
+  const getId=new URLSearchParams(location.search).get('get');
+  if(getId){startReceive(getId)}
+  else{const kick=()=>{startMusic();removeEventListener('pointerdown',kick,true);removeEventListener('keydown',kick,true)};addEventListener('pointerdown',kick,true);addEventListener('keydown',kick,true)}
+  window.__merrycut={startMusic,openShare,startReceive,startRec,stopRec,SONGS,CHORDS,hz,parseSeq,goFrame,refreshPreviews,state,compose,getLayout,PRESETS,BGS,TOPS,CORNERS,BOTTOMS,BORDERS,TITLE_FONTS,DATE_FMTS,cfgFromPreset,goEditor,render,buildTiles,setBg,applyPreset};
 }
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(init,init);
 })();
