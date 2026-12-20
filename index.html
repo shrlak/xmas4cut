@@ -614,14 +614,15 @@ function stopRec(keep){return new Promise(res=>{cancelAnimationFrame(rec.raf);co
 
 /* ================= send to phone (QR + WebRTC, no server storage) ================= */
 const share={peer:null,id:null};
-// Open Relay (metered.ca) public TURN with time-limited credentials (TURN REST scheme), so phones on LTE can connect.
-const TURN_HOST='staticauth.openrelay.metered.ca',TURN_SECRET='openrelayprojectsecret';
-async function iceServers(){const list=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}];
-  try{const user=(Math.floor(Date.now()/1000)+24*3600)+':merrycut';
-    const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(TURN_SECRET),{name:'HMAC',hash:'SHA-1'},false,['sign']);
-    const sig=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(user)));let bin='';sig.forEach(b=>bin+=String.fromCharCode(b));
-    list.push({urls:[`turn:${TURN_HOST}:80`,`turn:${TURN_HOST}:80?transport=tcp`,`turn:${TURN_HOST}:443`,`turns:${TURN_HOST}:443?transport=tcp`],username:user,credential:btoa(bin)})}catch(e){console.warn('turn',e)}
-  return list}
+// Metered TURN relay (free account), so phones on LTE or other networks can connect.
+const METERED_USER='c342095f20888062c1b34f73',METERED_PASS='zmEik/veqsB0VlWX';
+async function iceServers(){return [
+  {urls:'stun:stun.relay.metered.ca:80'},
+  {urls:['stun:stun.l.google.com:19302']},
+  {urls:'turn:global.relay.metered.ca:80',username:METERED_USER,credential:METERED_PASS},
+  {urls:'turn:global.relay.metered.ca:80?transport=tcp',username:METERED_USER,credential:METERED_PASS},
+  {urls:'turn:global.relay.metered.ca:443',username:METERED_USER,credential:METERED_PASS},
+  {urls:'turns:global.relay.metered.ca:443?transport=tcp',username:METERED_USER,credential:METERED_PASS}]}
 async function makePeer(){return new Peer({debug:0,config:{iceServers:await iceServers(),iceCandidatePoolSize:4}})}
 function shareStatus(t){$('#shareStatus').textContent=t}
 function receiveURL(id){return location.origin+location.pathname+'?get='+encodeURIComponent(id)}
