@@ -18,6 +18,21 @@ database_name = "moment-cut"
 database_id = "REPLACE_ME"            # printed by: npx wrangler d1 create moment-cut
 migrations_dir = "migrations"
 
+# 사진 속 메시지: voice/video recordings (Workers KV, free plan: 1 GB stored, 1,000 writes/day, 25 MiB per value).
+[[kv_namespaces]]
+binding = "MSG"
+id = "REPLACE_ME"                     # printed by: npx wrangler kv namespace create moment-cut-messages
+
+# 공유 앨범 (server/src/album.js): its own D1 database, so album photos never fill the main DB (500 MB per database on the
+# free plan) or the Workers KV budget of 사진 속 메시지.
+#   npx wrangler d1 create moment-cut-album                       (prints the database_id)
+#   npx wrangler d1 migrations apply moment-cut-album --remote
+[[d1_databases]]
+binding = "ALBUM_DB"
+database_name = "moment-cut-album"
+database_id = "REPLACE_ME"
+migrations_dir = "migrations-album"
+
 [observability]
 enabled = true
 
@@ -33,10 +48,32 @@ GOOGLE_CLIENT_ID = "REPLACE_ME"        # Firebase → Authentication → Google 
 APPLE_SERVICES_ID = "REPLACE_ME"       # e.g. com.shrlak.momentcut.web (Apple Services ID)
 KAKAO_REST_API_KEY = "REPLACE_ME"      # Kakao Developers → 앱 키 → REST API 키 (a public client id)
 TURN_TTL_SECONDS = "3600"
+# 공유 앨범 caps (free-plan headroom, see album.js). ALBUM_VIEW_URL = the page guests open; "?album=<id>" is appended.
+ALBUM_VIEW_URL = "https://shrlak.github.io/xmas4cut/"
+ALBUM_PHOTO_MAX_KB = "600"            # per photo (stored base64; D1 row limit 2 MB)
+ALBUM_MAX_PHOTOS = "300"              # per album
+ALBUM_MAX_ACTIVE = "10"               # albums per account
+ALBUM_DAILY_UPLOADS = "1000"          # all users, per UTC day (~4 D1 rows written each; free: 100,000/day)
+ALBUM_MAX_BYTES = "419430400"         # 400 MB of stored photos (free: 500 MB per database)
+ALBUM_MAX_DAYS = "90"                 # albums expire and the daily cron deletes them
 # Paid features: "false" while everything is free (js/config.js ALL_FREE = true). "true" = room-create needs 'pro'/'event'.
 ENFORCE_ENTITLEMENTS = "false"
 EVENT_PASS_PRODUCT_ID = "event_pass_7d"
 EVENT_PASS_DAYS = "7"
+# 사진 속 메시지 (server/src/message.js). Caps keep the service inside the free KV/D1 quotas; when one is reached the
+# app shows a calm "오늘은 더 올릴 수 없어요" / "저장 공간이 가득 찼어요" and the photo still works without a QR.
+MSG_TTL_DAYS = "365"                  # how long a message stays (then it deletes itself)
+MSG_DAILY_CAP = "400"                 # new messages per UTC day, all users together (KV free: 1,000 writes/day)
+MSG_STORAGE_CAP_MB = "900"            # all recordings together (KV free: 1 GB)
+MSG_PHOTO_STORAGE_CAP_MB = "100"      # all play-page photos together, kept in D1 (D1 free: 500 MB per database)
+MSG_MAX_PER_USER = "30"               # live messages per account
+MSG_USER_DAILY = "10"                 # uploads per account per day
+MSG_IP_DAILY = "30"                   # uploads per IP per day
+MSG_VOICE_MAX_SEC = "60"
+MSG_VIDEO_MAX_SEC = "15"
+MSG_VOICE_MAX_KB = "1024"
+MSG_VIDEO_MAX_KB = "3072"
+MSG_PHOTO_MAX_KB = "160"
 
 # Secrets (set with `npx wrangler secret put NAME`; listed here only as documentation):
 #   FIREBASE_SA_PRIVATE_KEY     service account private_key (the whole "-----BEGIN PRIVATE KEY----- …" text)

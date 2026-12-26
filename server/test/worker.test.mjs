@@ -3,7 +3,7 @@
 // Keys are generated locally with openssl. Run: node --no-warnings test/worker.test.mjs
 import { DatabaseSync } from 'node:sqlite';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,8 @@ class Stmt {
 }
 function makeD1() {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(join(here, '..', 'migrations', '0001_init.sql'), 'utf8'));
+  const mdir = join(here, '..', 'migrations');
+  for (const f of readdirSync(mdir).filter((x) => /^\d+_.*\.sql$/.test(x)).sort()) db.exec(readFileSync(join(mdir, f), 'utf8'));
   return {
     raw: db,
     prepare: (sql) => new Stmt(db, sql),
@@ -36,6 +37,26 @@ function makeD1() {
       catch (e) { db.exec('ROLLBACK'); throw e; }
     }
   };
+}
+
+/* ---------- Workers KV shim (binding MSG) ---------- */
+function makeKV() {
+  const m = new Map();
+  const kvs = { map: m, puts: 0, deletes: 0, failDelete: false, failPut: false, lastPut: null,
+    async put(key, value, opts = {}) {
+      if (kvs.failPut) throw new Error('KV put failed: quota');
+      kvs.puts++; kvs.lastPut = { key, opts };
+      const buf = value instanceof ArrayBuffer ? value.slice(0) : new Uint8Array(value).buffer.slice(0);
+      m.set(key, { buf, exp: opts.expiration || 0, meta: opts.metadata || null });
+    },
+    async get(key, opts = {}) {
+      const e = m.get(key);
+      if (!e || (e.exp && e.exp * 1000 <= Date.now())) return null;
+      return opts.type === 'arrayBuffer' ? e.buf.slice(0) : new TextDecoder().decode(e.buf);
+    },
+    async delete(key) { if (kvs.failDelete) throw new Error('KV delete failed: quota'); kvs.deletes++; m.delete(key); }
+  };
+  return kvs;
 }
 
 /* ---------- keys ---------- */
@@ -102,8 +123,9 @@ crypto.getRandomValues = (a) => { if (a instanceof Uint32Array && a.length === 1
 
 /* ---------- env + request helpers ---------- */
 const DB = makeD1();
+const MSG = makeKV();
 const env = {
-  DB, FIREBASE_PROJECT_ID: PROJECT, FIREBASE_SA_EMAIL: 'firebase-adminsdk-x@' + PROJECT + '.iam.gserviceaccount.com',
+  DB, MSG, FIREBASE_PROJECT_ID: PROJECT, FIREBASE_SA_EMAIL: 'firebase-adminsdk-x@' + PROJECT + '.iam.gserviceaccount.com',
   FIREBASE_SA_PRIVATE_KEY: pem('sa.key').replace(/\n/g, '\\n'),   // as pasted from the JSON file
   PUBLIC_BASE_URL: 'https://api.example.workers.dev', NATIVE_REDIRECT: 'momentcut://auth/callback', WEB_RETURN_URLS: 'https://shrlak.github.io/xmas4cut/',
   ALLOWED_ORIGINS: 'https://shrlak.github.io,capacitor://localhost', GOOGLE_CLIENT_ID: 'gclient.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'gsecret',
@@ -394,6 +416,163 @@ async function verifyCustomToken(tok) {
   ok(/error=bad_request/.test(bad.headers.get('location')), 'Apple: id_token with another nonce → error');
 }
 
+
+/* ================= 사진 속 메시지 (KV media + D1 record) ================= */
+const webm = (n) => { const b = new Uint8Array(n); b.set([0x1a, 0x45, 0xdf, 0xa3]); for (let i = 4; i < n; i++) b[i] = i & 255; return b; };
+const mp4 = (n) => { const b = new Uint8Array(n); b.set([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]); return b; };
+const jpeg = (n) => { const b = new Uint8Array(n); b.set([0xff, 0xd8, 0xff, 0xe0]); for (let i = 4; i < n; i++) b[i] = (i * 7) & 255; return b; };
+async function upload(bytes, { token, kind = 'voice', type = 'audio/webm', dur = 5000, ip = freshIp(), e = env, path = 'message-create' } = {}) {
+  const headers = { 'content-type': type, 'cf-connecting-ip': ip, Origin: 'https://shrlak.github.io' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const qs = path === 'message-create' ? '?kind=' + kind + '&dur=' + dur : '';
+  const res = await worker.fetch(new Request('https://api.example.workers.dev/v1/' + path + qs, { method: 'POST', headers, body: bytes }), e);
+  let j = null; try { j = await res.json(); } catch (err) { j = null; }
+  return { status: res.status, j, res };
+}
+const pget = (path, { ip = freshIp(), headers = {}, method = 'GET', e = env } = {}) =>
+  worker.fetch(new Request('https://api.example.workers.dev' + path, { method, headers: Object.assign({ 'cf-connecting-ip': ip, Origin: 'https://shrlak.github.io' }, headers) }), e);
+{
+  const owner = await idToken('msgOwner'), other = await idToken('msgOther');
+  // no KV binding → 503 not_configured, /health says messages:false
+  const noKv = Object.assign({}, env); delete noKv.MSG;
+  const nk = await upload(webm(4000), { token: owner, e: noKv });
+  ok(nk.status === 503 && nk.j.error === 'not_configured', 'message: no KV binding → 503 not_configured');
+  ok((await (await worker.fetch(new Request('https://api.example.workers.dev/health'), noKv)).json()).messages === false, '/health messages:false without KV');
+  ok((await (await get('/health')).json()).messages === true, '/health messages:true with KV');
+  // auth required
+  const na = await upload(webm(4000), {});
+  ok(na.status === 401, 'message-create: needs a Firebase ID token');
+  // good upload
+  const up = await upload(webm(5000), { token: owner, dur: 4200 });
+  ok(up.status === 200 && /^[A-Za-z0-9_-]{22}$/.test(up.j.id) && up.j.kind === 'voice' && up.j.size === 5000 && up.j.mime === 'audio/webm', 'message-create: voice stored, 128-bit base64url id');
+  const days = (up.j.expiresAt - up.j.createdAt) / 86400000;
+  ok(Math.abs(days - 365) < 0.01 && MSG.lastPut.opts.expiration === Math.floor(up.j.expiresAt / 1000), 'message: expires after MSG_TTL_DAYS (default 365) in D1 and in KV');
+  ok(MSG.map.has('m:' + up.j.id) && MSG.lastPut.opts.metadata.t === 'audio/webm', 'message: media in KV under m:<id>');
+  const id = up.j.id;
+  const ids = new Set(); for (let i = 0; i < 3; i++) { const u = await upload(webm(300), { token: await idToken('idmaker' + i) }); ids.add(u.j.id); }
+  ok(ids.size === 3, 'message ids are unique');
+  // type / content checks
+  ok((await upload(webm(4000), { token: owner, type: 'audio/wav' })).status === 415, 'message-create: unknown type → 415');
+  ok((await upload(webm(4000), { token: owner, type: 'video/webm', kind: 'voice' })).status === 415, 'message-create: video type for a voice message → 415');
+  const fake = new Uint8Array(4000); fake.set([0x3c, 0x68, 0x74, 0x6d]);
+  ok((await upload(fake, { token: owner })).j.error === 'bad_type', 'message-create: bytes that are not webm → 415 bad_type');
+  ok((await upload(mp4(4000), { token: owner, type: 'audio/webm' })).status === 415, 'message-create: mp4 bytes labelled webm → 415');
+  ok((await upload(mp4(4000), { token: owner, type: 'audio/mp4' })).status === 200, 'message-create: Safari audio/mp4 accepted');
+  ok((await upload(webm(4000), { token: owner, kind: 'party' })).status === 400, 'message-create: unknown kind → 400');
+  ok((await upload(webm(4000), { token: owner, dur: 61 * 1000 + 2500 })).status === 400, 'message-create: voice longer than 60 s → 400');
+  ok((await upload(webm(4000), { token: owner, kind: 'video', type: 'video/webm', dur: 18000 })).status === 400, 'message-create: video longer than 15 s → 400');
+  const big = await upload(webm(1024 * 1024 + 1), { token: owner });
+  ok(big.status === 413 && big.j.error === 'too_large' && big.j.maxBytes === 1048576, 'message-create: voice over 1 MB → 413 too_large (+ maxBytes)');
+  const vid = await upload(mp4(2 * 1024 * 1024), { token: owner, kind: 'video', type: 'video/mp4', dur: 14000 });
+  ok(vid.status === 200 && vid.j.kind === 'video', 'message-create: 2 MB video letter accepted (cap 3 MB)');
+  // public info / media / range
+  const inf = await pget('/m/' + id + '/info');
+  const ij = await inf.json();
+  ok(inf.status === 200 && ij.kind === 'voice' && ij.durationMs === 4200 && ij.photo === false && !('owner_id' in ij) && !('size' in ij), 'GET /m/<id>/info: public meta, no owner');
+  const md = await pget('/m/' + id);
+  const mb = new Uint8Array(await md.arrayBuffer());
+  ok(md.status === 200 && md.headers.get('content-type') === 'audio/webm' && mb.length === 5000 && mb[0] === 0x1a && md.headers.get('x-content-type-options') === 'nosniff' &&
+    md.headers.get('access-control-allow-origin') === 'https://shrlak.github.io', 'GET /m/<id>: media with its type, nosniff, CORS for the app');
+  const rg = await pget('/m/' + id, { headers: { Range: 'bytes=0-1' } });
+  ok(rg.status === 206 && rg.headers.get('content-range') === 'bytes 0-1/5000' && (await rg.arrayBuffer()).byteLength === 2, 'GET /m/<id>: Range → 206 (Safari)');
+  const rg2 = await pget('/m/' + id, { headers: { Range: 'bytes=4990-' } });
+  ok(rg2.status === 206 && (await rg2.arrayBuffer()).byteLength === 10, 'GET /m/<id>: open-ended range');
+  ok((await pget('/m/' + id, { headers: { Range: 'bytes=9000-9100' } })).status === 416, 'GET /m/<id>: range past the end → 416');
+  ok((await pget('/m/' + 'A'.repeat(22) + '/info')).status === 404, 'GET unknown id → 404');
+  ok((await pget('/m/short/info')).status === 404, 'GET malformed id → 404 (no route)');
+  // photo
+  const ph = await upload(jpeg(5000), { token: owner, type: 'image/jpeg', path: 'message-photo?id=' + id });
+  ok(ph.status === 200 && ph.j.photo === true, 'message-photo: owner adds a JPEG');
+  const pg = await pget('/m/' + id + '/photo');
+  const pb = new Uint8Array(await pg.arrayBuffer());
+  ok(pg.status === 200 && pg.headers.get('content-type') === 'image/jpeg' && pb.length === 5000 && pb[1] === 0xd8 && pb[100] === (700 & 255), 'GET /m/<id>/photo: same bytes back');
+  ok((await (await pget('/m/' + id + '/info')).json()).photo === true, 'info: photo:true');
+  ok((await upload(jpeg(5000), { token: other, type: 'image/jpeg', path: 'message-photo?id=' + id })).status === 404, 'message-photo: not the owner → 404');
+  ok((await upload(webm(5000), { token: owner, type: 'image/jpeg', path: 'message-photo?id=' + id })).status === 415, 'message-photo: non-JPEG bytes → 415');
+  ok((await upload(jpeg(161 * 1024), { token: owner, type: 'image/jpeg', path: 'message-photo?id=' + id })).status === 413, 'message-photo: over 160 KB → 413');
+  const rm = await upload(new Uint8Array(0), { token: owner, type: 'image/jpeg', path: 'message-photo?id=' + id });
+  ok(rm.status === 200 && rm.j.photo === false && (await pget('/m/' + id + '/photo')).status === 404, 'message-photo: empty body removes the photo');
+  // list
+  const ls = await call('message-list', {}, { token: owner, ip: freshIp() });
+  ok(ls.status === 200 && ls.j.messages.length === 3 && ls.j.messages.every((x) => x.id && x.kind) && ls.j.limits.voiceSec === 60 && ls.j.limits.ttlDays === 365, 'message-list: owner sees own messages + limits');
+  ok((await call('message-list', {}, { token: other, ip: freshIp() })).j.messages.length === 0, 'message-list: others see none');
+  // delete
+  ok((await call('message-delete', { id }, { token: other, ip: freshIp() })).status === 404, 'message-delete: not the owner → 404');
+  const d = await call('message-delete', { id }, { token: owner, ip: freshIp() });
+  ok(d.status === 200 && !MSG.map.has('m:' + id) && (await pget('/m/' + id)).status === 404 && (await pget('/m/' + id + '/info')).status === 404, 'message-delete: KV value and row gone, links 404');
+  // failed KV delete → row gone at once (not served), key queued, cron retries
+  const u2 = await upload(webm(600), { token: owner });
+  MSG.failDelete = true;
+  await call('message-delete', { id: u2.j.id }, { token: owner, ip: freshIp() });
+  ok(MSG.map.has('m:' + u2.j.id) && (await pget('/m/' + u2.j.id)).status === 404 && DB.raw.prepare('SELECT COUNT(*) AS n FROM kv_purge').get().n === 1, 'KV delete failure: not served any more, queued in kv_purge');
+  MSG.failDelete = false;
+  await cleanup(env);
+  ok(!MSG.map.has('m:' + u2.j.id) && DB.raw.prepare('SELECT COUNT(*) AS n FROM kv_purge').get().n === 0, 'cron: queued KV deletes retried');
+  // KV put failure → 503, no row
+  MSG.failPut = true;
+  const pf = await upload(webm(600), { token: await idToken('putfail') });
+  MSG.failPut = false;
+  ok(pf.status === 503 && DB.raw.prepare("SELECT COUNT(*) AS n FROM messages WHERE owner_id = 'putfail'").get().n === 0, 'KV put failure → 503, nothing recorded');
+  // per-user daily limit (10/day)
+  const spam = await idToken('msgSpammer'); const sip = freshIp(); const st = [];
+  for (let i = 0; i < 11; i++) st.push((await upload(webm(300), { token: spam, ip: sip })).status);
+  ok(st.slice(0, 10).every((x) => x === 200) && st[10] === 429, 'message-create: 11th upload by one user in a day → 429');
+  // per-IP daily limit with fresh anonymous users (30/day)
+  const ip3 = freshIp(); const st2 = [];
+  for (let i = 0; i < 31; i++) st2.push((await upload(webm(300), { token: await idToken('ipuser' + i), ip: ip3 })).status);
+  ok(st2[29] === 200 && st2[30] === 429, 'message-create: 31st upload from one IP with new users → 429');
+  // live messages per user
+  const small = Object.assign({}, env, { MSG_MAX_PER_USER: '2' });
+  const lp = await idToken('fewer');
+  const l1 = [];
+  for (let i = 0; i < 3; i++) l1.push(await upload(webm(300), { token: lp, e: small }));
+  ok(l1[1].status === 200 && l1[2].status === 409 && l1[2].j.error === 'too_many', 'message-create: over MSG_MAX_PER_USER live messages → 409 too_many');
+  // running totals match the rows
+  const tot = () => DB.raw.prepare('SELECT bytes, photo_bytes FROM msg_usage').get();
+  const sum = () => DB.raw.prepare('SELECT COALESCE(SUM(size),0) AS b, COALESCE(SUM(photo_size),0) AS p FROM messages').get();
+  ok(tot().bytes === sum().b && tot().photo_bytes === sum().p, 'msg_usage running totals = sum of rows (' + tot().bytes + ' bytes)');
+  const pu = await upload(webm(800), { token: await idToken('photoUser') });
+  await upload(jpeg(3000), { token: await idToken('photoUser'), type: 'image/jpeg', path: 'message-photo?id=' + pu.j.id });
+  await upload(jpeg(2000), { token: await idToken('photoUser'), type: 'image/jpeg', path: 'message-photo?id=' + pu.j.id });
+  ok(tot().photo_bytes === sum().p && sum().p >= 2000, 'photo replaced: totals follow (' + tot().photo_bytes + ')');
+  await call('message-delete', { id: pu.j.id }, { token: await idToken('photoUser'), ip: freshIp() });
+  ok(tot().bytes === sum().b && tot().photo_bytes === sum().p, 'after delete: totals follow');
+  DB.raw.prepare('UPDATE msg_usage SET bytes = 12345678, photo_bytes = 99').run();
+  await cleanup(env);
+  ok(tot().bytes === sum().b && tot().photo_bytes === sum().p, 'cron recomputes the totals');
+  const pcap = Object.assign({}, env, { MSG_PHOTO_STORAGE_CAP_MB: '0' });
+  const pu2 = await upload(webm(800), { token: await idToken('photoUser2') });
+  const pc = await upload(jpeg(3000), { token: await idToken('photoUser2'), type: 'image/jpeg', path: 'message-photo?id=' + pu2.j.id, e: pcap });
+  ok(pc.status === 507 && pc.j.error === 'storage_full', 'photo storage cap → 507');
+  // storage cap
+  const full = Object.assign({}, env, { MSG_STORAGE_CAP_MB: '2' });
+  const sf = await upload(mp4(1024 * 1024), { token: await idToken('storage1'), kind: 'video', type: 'video/mp4', dur: 5000, e: full });
+  ok(sf.status === 507 && sf.j.error === 'storage_full', 'message-create: storage cap reached → 507 storage_full');
+  // whole-service daily cap
+  const used = DB.raw.prepare("SELECT hits FROM rate_limits WHERE bucket = 'msgDay'").get().hits;
+  const capped = Object.assign({}, env, { MSG_DAILY_CAP: String(used) });
+  const dc = await upload(webm(300), { token: await idToken('dailycap'), e: capped });
+  ok(dc.status === 429 && dc.j.error === 'daily_cap' && dc.j.retryAfter > 0, 'message-create: whole-service daily cap → 429 daily_cap');
+  // expiry: rows past expires_at are not served and are removed by cron
+  const ex = await upload(webm(300), { token: await idToken('expirer') });
+  DB.raw.prepare('UPDATE messages SET expires_at = ? WHERE id = ?').run(Date.now() - 1000, ex.j.id);
+  ok((await pget('/m/' + ex.j.id + '/info')).status === 404, 'expired message → 404');
+  await cleanup(env);
+  ok(DB.raw.prepare('SELECT COUNT(*) AS n FROM messages WHERE id = ?').get(ex.j.id).n === 0, 'cron: expired rows removed');
+  // public read limit per IP
+  const vip = freshIp(); let last;
+  const keep = (await upload(webm(300), { token: await idToken('viewed') })).j.id;
+  for (let i = 0; i < 301; i++) last = await pget('/m/' + keep + '/info', { ip: vip });
+  ok(last.status === 429, 'GET /m/<id>/info: 301st view from one IP in 10 min → 429');
+  ok((await pget('/m/' + keep, { method: 'POST' })).status === 405, 'POST to /m/<id> → 405');
+  const pre = await pget('/v1/message-create', { method: 'OPTIONS', headers: { 'Access-Control-Request-Headers': 'content-type,authorization' } });
+  ok(pre.status === 204 && pre.headers.get('access-control-allow-origin') === 'https://shrlak.github.io', 'CORS preflight for message-create');
+  // the Kakao user deleted below owns one message
+  const mine = await upload(webm(300), { token: await idToken('anonDeviceA', 'custom') });
+  ok(mine.status === 200, 'message for the account that is deleted next');
+  globalThis.__msgForDeleted = mine.j.id;
+}
+
 /* ================= account deletion ================= */
 {
   const tok = await idToken('anonDeviceA', 'custom');      // the Kakao user from above
@@ -413,6 +592,7 @@ async function verifyCustomToken(tok) {
   ok(unl && unl.init.headers.Authorization === 'KakaoAK kakaoadmin' && /target_id=4242/.test(unl.init.body), 'delete: Kakao consent withdrawn with the admin key');
   const left = ['entitlements WHERE user_id', 'kakao_users WHERE uid', 'rooms WHERE host_id'].map((q) => DB.raw.prepare('SELECT COUNT(*) AS n FROM ' + q + " = 'anonDeviceA'").get().n);
   ok(left.every((n) => n === 0), 'delete: rows removed (entitlements, kakao mapping, rooms)');
+  ok(DB.raw.prepare("SELECT COUNT(*) AS n FROM messages WHERE owner_id = 'anonDeviceA'").get().n === 0 && !MSG.map.has('m:' + globalThis.__msgForDeleted), 'delete: voice/video messages removed from D1 and KV');
   const afterTok = await call('turn-credentials', {}, { token: tok, ip: freshIp() });
   ok(afterTok.status === 401, 'delete: the still-valid ID token of the deleted user is refused');
 }

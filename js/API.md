@@ -53,3 +53,29 @@ beep(f), flash(), countdown(), confirmLeave(), printImg(), openShare(), PRESETS,
 - `MC.library.sync` — cloud sync hook, **off**: `register(adapter {upload(item, blob), remove(ids)})`; runs only when `MC_CONFIG.CLOUD_SYNC === true` and the user is signed in.
 - `js/shell.js` → `MC.shell`: bottom tab bar (촬영 · 프레임 · 갤러리 · 촬영 옵션 · 설정) and screens `s-library`, `s-shootopts`, `s-settings`. `go(tab)`, `update()`, `tab()`, `saveFormat()`, `setSaveFormat('png'|'jpg')`, `addSettingsSection(title, node)` (for later settings). Body classes: `mc-tabs` (bar visible), `mc-framegen` (editor shows sample photos), `mc-shooting`. CSS var `--mc-tabbar-h`.
 - Small exports for the shell: `MC.event.open()` (same as the 🔒 행사 모드 button / badge), `MC.event.options()`; `MC.auth.providers()`, `MC.auth.icon(p)`, `MC.auth.nameOf(u)`, `MC.auth.providerOf(u)`; `MC._studio.clearFrames()`, `MC._studio.count()`.
+
+## Added 2026-12-26 (움직이는 네컷 · 포즈 가이드)
+
+- `MC.hooks.files` — array of `() => file | file[] | null | Promise`, each file `{name, type, blob}`. `buildFiles()` (the QR transfer) appends what they return after the photo and the session video. Return only files that are already made; don't start long work here.
+- `js/motion.js` → `MC.motion`: keeps ~2 s of low-res frames (288×216, 10 fps: 1.2 s before, the moment, 0.7 s after) around every shot, from `#video` (same crop/mirror as `captureVideo`) or `MC.hooks.recSource` when set (같이 찍기 host). If `MC.hooks.capture` is set without `recSource`, no clip is kept. Editor button in `#slotEdit` opens 움직이는 네컷: the frame from `MC.compose` with animated photo slots, saved as GIF (`lib/gifenc.js`, ≤ 4 MB, boomerang) or a short MP4/WebM via MediaRecorder; the GIF (and the clip, once made) also go into the QR transfer through `MC.hooks.files`. `on()`, `setOn(v)`, `available()`, `clipsFor()`, `makeGif(onProgress)`, `makeVideo(onProgress)`, `canVideo()`, `open()`. Pref `localStorage['momentcut:motion:v1']` (default on; off when `navigator.deviceMemory <= 2`).
+- `lib/gifenc.js` → `window.MCGif`: `palette(rgbaList, n)` (median cut), `new Encoder(w, h, {palette, loop, tolerance})`, `.addFrame(rgba, {delay})`, `.size()`, `.finish()` → `Uint8Array`.
+- `js/pose.js` → `MC.pose`: a pose card (original SVG silhouette + caption) at the top right of `#stage` while `#count` shows a countdown; DOM only, never in the photo. `on()`, `setOn(v)`, `order()`, `setOrder('seq'|'random')`, `list(edition)`, `forShot(n)`, `svg(id)`. Pref `localStorage['momentcut:pose:v1']` (default off).
+- `MC.shell.addShootOption(title, node)` → a card in 촬영 옵션 above "이 설정으로 촬영하기".
+
+
+## Added 2026-12-26 (사진 속 메시지)
+
+- `js/message.js` → `MC.message`: `open(kind?)` (recorder dialog, `'voice'` ≤ 60 s / `'video'` ≤ 15 s), `attached()` → `{kind, durationMs, id, status}` | null (`status` `'local'|'uploading'|'uploaded'|'error'`), `detach()`, `playURL(id)` (`<public site>?msg=<id>`), `isConfigured()`.
+- Uses `MC.hooks.compose` (QR plate in a bottom corner, only on `#out` and on offscreen export canvases; never in 행사 모드, the frame generator or guest routes), `MC.hooks.route` (`?msg=<id>` → screen `s-msg`, the play page), `onShow`, `onEditor`, `onReset`; adds a box to `#slotEdit`, a home card (`MC.shell.addHomeCard`, id `message`) and a 설정 section (`MC.shell.addSettingsSection('사진 속 메시지', …)`).
+- Server: `POST /v1/message-create|message-photo` (raw body), `POST /v1/message-delete|message-list` (JSON), public `GET /m/<id>[/info|/photo]` — see `server/src/message.js`. Route modules plug into `server/src/index.js` through its `MODULES` list (`routes`, `http`, `health`, `cleanup`, `deleteUser`); rate-limit helpers live in `server/src/limits.js`.
+
+
+## Added 2026-12-26 (행사 맞춤 · 행사 앨범 — js/eventkit.js)
+
+- Load after js/pwa.js: `<script src="js/eventkit.js"></script>`. Screens `s-eventkit` (행사 맞춤: my events + wizard), `s-evalbum` (host 행사 앨범), `s-album` (guest page for `?album=<22-char id>`, routed with `MC.hooks.route`; body class `mcek-guest` hides the tab bar).
+- `MC.eventkit` = `open()`, `openAlbum(eventId)`, `events()`, `active()`, `zip([{name, data: Blob|Uint8Array, date?}])` → `Blob` (store-only ZIP, UTF-8 names), `_t` (internals for tests).
+- A generated frame is a normal 내 프레임 entry (`MC._studio.addFrame`): `bg:'studio'` + `bgFx`, slot styling, `logo`, title/phrase/brand line, and `overlay {pos:'over', strip, wide, square}` frame pictures stored with `MC._studio.putImage`. Uses `MC._studio.resizeLogo` when present.
+- While an event collects, finished 4-cuts (editor open, save/QR/copy/print, a pause in decorating) and 손님 갤러리 photos go to `MC.library` with `owner 'ev:<eventId>'` (also in 행사 모드); the newest version of the same 4 shots replaces the older one. They never show in the normal 갤러리.
+- Online album: server/src/album.js (route module, own D1 database `ALBUM_DB`). Client calls `MC.backend.invoke('album-create'|'album-delete')`, uploads with `POST {apiBase}/v1/album-upload?album=<id>` (raw `image/jpeg` ≤ 600 KB, Bearer ID token), guests use `POST /v1/album-view` without a token and `GET /album/<id>/<photo>.jpg`. Hidden behind a calm line while the backend is not configured or the host is not signed in with a real account.
+
+- `MC.shell.addHomeCard({id, icon, title, desc, onClick, order, badge, label, when, showInEvent, showForGuest, className})` → handle `{id, el, update(patch), remove()}`; `MC.shell.removeHomeCard(id)`, `MC.shell.homeCards()`. Fixed orders: banner 0, 행사 모드 1, 손님 폰 2, 같이 찍기 3; raw buttons 90.

@@ -17,7 +17,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-26.1';
+const VERSION = '2026-12-26.2';
 const PREFIX = 'momentcut-';
 const CACHE = PREFIX + VERSION;
 
@@ -26,9 +26,10 @@ const SHELL = 'index.html';
 const PRECACHE_REQUIRED = [SHELL];
 const PRECACHE_OPTIONAL = [
   'manifest.webmanifest',
-  'lib/qrcode.js', 'lib/peerjs.min.js', 'lib/firebase.js',
+  'lib/qrcode.js', 'lib/peerjs.min.js', 'lib/firebase.js', 'lib/gifenc.js',
   'js/config.js', 'js/backend-config.js', 'js/backend.js', 'js/auth.js', 'js/billing.js', 'js/studio.js',
-  'js/event.js', 'js/gallery.js', 'js/duo.js', 'js/native.js', 'js/shell.js', 'js/pwa.js',
+  'js/event.js', 'js/gallery.js', 'js/duo.js', 'js/native.js', 'js/library.js', 'js/shell.js', 'js/pwa.js',
+  'js/motion.js', 'js/pose.js', 'js/message.js', 'js/eventkit.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   'privacy.html', 'terms.html', 'support.html'

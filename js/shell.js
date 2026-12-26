@@ -9,7 +9,12 @@
 //   설정       s-settings: 계정 (js/auth.js), 행사 모드 (js/event.js), 에디션, 소리, 저장 형식, 데이터, 앱 (js/pwa.js), 정보
 // The bar is hidden on s-edition / s-receive, on guest routes (?get, ?join, 같이 찍기 손님), while shooting or counting
 // down, on the camera screen during a 같이 찍기 session, and whenever 행사 모드 is on (guests must not reach settings or the gallery).
-// API: MC.shell = { go(tab), update(), addSettingsSection(title, node) → section, saveFormat(), setSaveFormat(f), tab() }
+//   홈 (s-intro) 바로가기 row (갤러리 with photo count + 3 recent thumbnails · 프레임 만들기 · 설정) under the start button,
+//              then "더 즐기기" = #slotIntro, a card grid any module can add to with MC.shell.addHomeCard(...).
+//              바로가기 and module cards are hidden in 행사 모드 and for guests (a card can opt in with showInEvent / showForGuest).
+// API: MC.shell = { go(tab), update(), addSettingsSection(title, node) → section, addShootOption(title, node) → card (촬영 옵션), saveFormat(), setSaveFormat(f), tab(),
+//                   addHomeCard({id, icon, title, desc, onClick, order, badge, label, when, showInEvent, showForGuest, className}) → handle,
+//                   removeHomeCard(id), homeCards() }
 (() => {
   'use strict';
   const MC = window.MC;
@@ -47,7 +52,7 @@
   const savePrefs = () => { try { localStorage.setItem(LS, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
   const onScreen = (id) => { try { return MC.onScreen(id); } catch (e) { return false; } };
   const curScreen = () => { const s = $('main > .screen.active') || $('.screen.active'); return s ? s.id : ''; };
-  const edName = (ed) => (ed === 'ny' ? '🪁 설날' : '🎄 크리스마스');
+  const edName = (ed) => (typeof MC.edName === 'function' ? MC.edName(ed) : ed === 'ny' ? '🪁 설날' : '🎄 크리스마스');
   const fmtBytes = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + 'GB' : n >= 1e6 ? Math.round(n / 1e6) + 'MB' : Math.max(1, Math.round(n / 1e3)) + 'KB');
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   function focusHeading(sec) { const hd = sec && sec.querySelector('h2'); if (hd) { hd.tabIndex = -1; try { hd.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
@@ -217,7 +222,53 @@
   body.mc-framegen #tabs button[data-t="photo"]{display:none}
   body.mc-framegen .canvas-tip{display:none}
 
-  @media (prefers-reduced-motion:reduce){.mc-tabbar button,.mc-tabbar button svg,.mcs-lib button{transition:none}}
+  /* 홈 (s-intro): 바로가기 row + feature-card grid (#slotIntro) */
+  .mcs-home{max-width:860px;margin:32px auto 0;text-align:left}
+  .mcs-home[hidden],.mcs-hlabel[hidden]{display:none}
+  .mcs-hlabel{max-width:860px;margin:0 auto 10px;font-family:var(--mc-font-ui);font-size:var(--mc-fs-xs);font-weight:600;letter-spacing:.08em;color:var(--mc-gold);text-align:left}
+  .mcs-hlabel.feat{margin-top:28px}
+  #s-intro.mcs-hasfeat #slotIntro{margin-top:0}
+  .mcs-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
+  .mcs-quick li{display:flex;min-width:0}
+  .mcs-qbtn{flex:1 1 auto;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;min-height:76px;margin:0;padding:14px 16px;
+    text-align:left;background:var(--mc-surface);border:1px solid var(--mc-border);border-radius:var(--mc-r-lg);box-shadow:var(--mc-shadow-1);
+    color:var(--mc-text);font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;
+    transition:transform .18s var(--mc-ease),border-color .18s,background .18s}
+  .mcs-qbtn:hover{transform:translateY(-2px);border-color:rgba(242,193,78,.55);background:var(--mc-surface-2)}
+  .mcs-qbtn:active{transform:translateY(0)}
+  .mcs-qbtn b{display:block;font-size:var(--mc-fs-md);font-weight:600;line-height:1.35;letter-spacing:-.005em}
+  .mcs-qbtn small{display:block;margin-top:2px;font-size:var(--mc-fs-sm);line-height:1.4;color:var(--mc-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mcs-qico,.mcs-hico{flex:none;width:44px;height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:12px;
+    background:var(--mc-sel-bg);border:1px solid rgba(242,193,78,.28);color:var(--mc-gold);font-size:22px;line-height:1}
+  .mcs-qico svg,.mcs-hico svg{width:22px;height:22px}
+  .mcs-qthumbs{position:relative;flex:none;width:58px;height:46px}
+  .mcs-qthumbs img{position:absolute;top:3px;width:30px;height:40px;object-fit:cover;border-radius:3px;border:2px solid var(--mc-paper);background:var(--mc-paper);box-shadow:0 3px 10px rgba(0,0,0,.45)}
+  .mcs-qthumbs img:nth-child(1){left:14px;z-index:3;transform:rotate(0deg)}
+  .mcs-qthumbs img:nth-child(2){left:0;z-index:2;transform:rotate(-9deg)}
+  .mcs-qthumbs img:nth-child(3){left:28px;z-index:1;transform:rotate(9deg)}
+  .mcs-qthumbs.n1 img{left:14px}.mcs-qthumbs.n2 img:nth-child(1){left:22px}.mcs-qthumbs.n2 img:nth-child(2){left:4px}
+  #slotIntro > button.mcs-hcard{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:start;column-gap:12px;row-gap:0}
+  #slotIntro > button.mcs-hcard[hidden],#slotIntro > [hidden]{display:none}
+  .mcs-hcard .mcs-htx{min-width:0}
+  .mcs-hcard .mcs-htt{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .mcs-hcard .mcs-hbadge{display:inline-block;padding:1px 7px;border-radius:var(--mc-r-pill);border:1px solid rgba(242,193,78,.5);color:var(--mc-gold);font-size:11px;font-weight:600;letter-spacing:.04em;line-height:1.5}
+  .mcs-hcard .mcs-hdesc{display:block;margin-top:4px;font-size:var(--mc-fs-sm);font-weight:400;line-height:1.45;color:var(--mc-muted);letter-spacing:0}
+  @media (max-width:700px){
+    .mcs-home{margin-top:24px}
+    .mcs-hlabel{margin-bottom:8px}.mcs-hlabel.feat{margin-top:22px}
+    .mcs-quick{gap:8px}
+    .mcs-qbtn{grid-template-columns:1fr;justify-items:center;text-align:center;gap:6px;min-height:104px;padding:12px 6px}
+    .mcs-qbtn b{font-size:var(--mc-fs-sm);word-break:keep-all}
+    .mcs-qbtn small{font-size:11.5px;white-space:normal}
+    .mcs-qthumbs{width:52px;height:42px}
+    .mcs-qthumbs img{width:27px;height:36px}
+    .mcs-qthumbs img:nth-child(1){left:12px}.mcs-qthumbs img:nth-child(3){left:25px}
+    .mcs-qbtn .mcs-qsub-l{display:none}
+  }
+  @media (min-width:701px){.mcs-qbtn .mcs-qsub-s{display:none}}
+  @media (max-width:340px){.mcs-qbtn small{display:none}}
+
+  @media (prefers-reduced-motion:reduce){.mc-tabbar button,.mc-tabbar button svg,.mcs-lib button,.mcs-qbtn{transition:none}.mcs-qbtn:hover{transform:none}}
   @media print{.mc-tabbar,.mcs-view,.mcs-confirm{display:none!important}}`;
 
   /* ================= state ================= */
@@ -275,6 +326,7 @@
     document.body.classList.toggle('mc-shooting', shooting);
     const at = activeTab();
     $$('button', bar).forEach((b) => { if (b.dataset.tab === at) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    updateHome();
     // 행사 모드 turned on from 설정: guests start at the intro
     if (eventOn() && SHELL_SCREENS[s]) MC.show('s-intro');
   }
@@ -397,9 +449,11 @@
             h('div', { class: 'mcs-card' }, h('h3', { text: '기본 모양' }), seg('mcsLayout', '기본 모양', LAY)),
             h('div', { class: 'mcs-card' }, h('h3', { text: '기본 프레임 테마' }), h('div', { class: 'tiles', id: 'mcsThemes' }),
               h('div', { class: 'small', text: '촬영 전 프레임 화면과 꾸미기 화면에서도 바꿀 수 있어요.' })),
+            h('div', { id: 'mcsOptMore' }),
             h('button', { class: 'primary', type: 'button', style: 'width:100%', text: '📸 이 설정으로 촬영하기', onclick: () => { lastShoot = 's-frame'; MC.goFrame(); update(); } })))));
     $('main').appendChild(sec);
     screens.options = sec;
+    extraOpts.forEach((x) => $('#mcsOptMore').appendChild(x));
     $('#mcsFilter').append(...(MC.FILTERS || []).map((f) => h('button', { type: 'button', 'data-v': f.id, text: f.name })));
     $$('#mcsTimer button').forEach((b) => b.addEventListener('click', () => { clickCore(`#timerSeg button[data-v="${b.dataset.v}"]`); syncOptions(); }));
     $$('#mcsFilter button').forEach((b) => b.addEventListener('click', () => { clickCore(`#camFilterSeg button[data-v="${b.dataset.v}"]`); syncOptions(); }));
@@ -407,6 +461,7 @@
     [['mcsMirror', 'mirrorChk'], ['mcsGuide', 'guideChk'], ['mcsSound', 'soundChk']].forEach(([mine, core]) =>
       $('#' + mine).addEventListener('change', (e) => { setCheck(core, e.target.checked); syncOptions(); }));
   }
+  const extraOpts = [];   // cards from MC.shell.addShootOption (js/motion.js, js/pose.js …), above "이 설정으로 촬영하기"
   let themesKey = '';
   function buildThemes() {
     const box = $('#mcsThemes'); if (!box) return;
@@ -790,6 +845,187 @@
     if (prefs.saveFmt === 'jpg' && coreSave && coreSave.jpg) { e.preventDefault(); e.stopPropagation(); coreSave.jpg.call($('#jpgBtn'), e); }
   }
 
+  /* ================= 홈 (s-intro): 바로가기 + feature cards ================= */
+  // Layout under the start button: "바로가기" (갤러리 · 프레임 만들기 · 설정), then "더 즐기기" = #slotIntro, a card grid
+  // that any module fills with MC.shell.addHomeCard(...) (or, as event.js / gallery.js / duo.js do, a raw button).
+  // DOM order of #slotIntro is kept equal to the visual order so keyboard focus follows what you see.
+  const LEGACY_ORDER = [['mcg-banner', 0], ['mcev-entry', 1], ['mcg-hostbtn', 2], ['duo-entry', 3]];
+  const homeCards = new Map();          // id → {opts, el}
+  let homeBox = null, featLabel = null, homeUrls = [], homeBusy = false, homeAgain = false, slotMo = null, sorting = false;
+
+  function buildHome() {
+    const intro = $('#s-intro .intro'), slot = $('#slotIntro');
+    if (!intro || !slot) return;
+    const tile = (key, icon, title, onclick) => h('li', null, h('button', { class: 'mcs-qbtn', type: 'button', 'data-home': key, onclick },
+      h('span', { class: 'mcs-qico', 'aria-hidden': 'true', html: ICONS[icon] }),
+      h('span', { class: 'mcs-qtx' }, h('b', { text: title }), h('small', { class: 'mcs-qsub' }))));
+    homeBox = h('nav', { class: 'mcs-home', id: 'mcsHome', 'aria-labelledby': 'mcsHomeT' },
+      h('h2', { class: 'mcs-hlabel', id: 'mcsHomeT', text: '바로가기' }),
+      h('ul', { class: 'mcs-quick', role: 'list' },
+        tile('gallery', 'gallery', '갤러리', () => go('gallery', { fromBar: true })),
+        tile('frame', 'frame', '프레임 만들기', () => go('frame', { fromBar: true })),
+        tile('settings', 'settings', '설정', () => go('settings', { fromBar: true }))));
+    featLabel = h('h2', { class: 'mcs-hlabel feat', id: 'mcsFeatT', text: '더 즐기기', hidden: true });
+    slot.parentNode.insertBefore(homeBox, slot);
+    slot.parentNode.insertBefore(featLabel, slot);
+    slot.setAttribute('role', 'group');
+    slot.setAttribute('aria-labelledby', 'mcsFeatT');
+    homeCards.forEach((c) => mountCard(c));
+    try { slotMo = new MutationObserver(() => { if (!sorting) { sortSlot(); updateHome(); } }); slotMo.observe(slot, { childList: true }); } catch (e) { /* ignore */ }
+    if (L() && L().onChange) L().onChange(() => { if (onScreen('s-intro')) refreshHome(); });
+    try { if (MC.backend && MC.backend.onUser) MC.backend.onUser(() => { if (ready && onScreen('s-intro')) refreshHome(); }); } catch (e) { /* ignore */ }
+    sortSlot();
+  }
+
+  function weight(el) {
+    if (el.dataset && el.dataset.order != null && el.dataset.order !== '') return +el.dataset.order || 0;
+    for (const [cls, n] of LEGACY_ORDER) if (el.classList.contains(cls)) return n;
+    // a raw button from a module that doesn't use addHomeCard: after the known cards, in arrival order
+    el.dataset.order = '90';
+    try { el.style.order = '90'; } catch (e) { /* ignore */ }
+    return 90;
+  }
+  function sortSlot() {
+    const slot = $('#slotIntro'); if (!slot) return;
+    const kids = Array.from(slot.children);
+    const want = kids.map((el, i) => ({ el, i, w: weight(el) })).sort((a, b) => a.w - b.w || a.i - b.i).map((x) => x.el);
+    if (want.every((el, i) => el === kids[i])) return;
+    sorting = true;
+    try { want.forEach((el) => slot.appendChild(el)); } finally { if (slotMo) slotMo.takeRecords(); sorting = false; }
+  }
+
+  function homeVisible() { return !isGuest() && !eventOn(); }
+  function cardVisible(c) {
+    const o = c.opts;
+    if (isGuest() && !o.showForGuest) return false;
+    if (eventOn() && !o.showInEvent) return false;
+    if (typeof o.when === 'function') { try { if (!o.when()) return false; } catch (e) { return false; } }
+    return true;
+  }
+  function updateHome() {
+    if (!homeBox) return;
+    const show = homeVisible();
+    if (homeBox.hidden === show) homeBox.hidden = !show;
+    homeCards.forEach((c) => { if (c.el) { const v = cardVisible(c); if (c.el.hidden === v) c.el.hidden = !v; } });
+    const slot = $('#slotIntro');
+    const any = !!slot && Array.from(slot.children).some((el) => el.tagName === 'BUTTON' && !el.hidden && el.style.display !== 'none');
+    const lab = show && any;
+    if (featLabel.hidden === lab) featLabel.hidden = !lab;
+    const si = $('#s-intro'); if (si) si.classList.toggle('mcs-hasfeat', lab);
+  }
+
+  // short text for phones, long for wider screens (only one is displayed, so screen readers read one)
+  function setSub(key, short, long) {
+    const s = homeBox && homeBox.querySelector(`[data-home="${key}"] .mcs-qsub`); if (!s) return;
+    s.textContent = '';
+    if (!long || long === short) { s.textContent = short; return; }
+    s.append(h('span', { class: 'mcs-qsub-s', text: short }), h('span', { class: 'mcs-qsub-l', text: long }));
+  }
+  function revokeHome() { homeUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } }); homeUrls = []; }
+  async function refreshHome() {
+    if (!homeBox) return;
+    updateHome();
+    // 프레임: how many saved frames (studio.js)
+    let nf = 0; try { nf = (MC._studio && MC._studio.count) ? +MC._studio.count() || 0 : 0; } catch (e) { nf = 0; }
+    if (nf) setSub('frame', `내 프레임 ${nf}개`, `내 프레임 ${nf}개 · 새로 꾸미기`); else setSub('frame', '직접 꾸며요', '샘플 사진으로 직접 꾸며요');
+    // 설정: what's inside (login only once the backend is configured)
+    const B = MC.backend, A = MC.auth;
+    let signedName = '';
+    try { if (B && B.configured && A && A.signedIn && A.signedIn()) signedName = A.nameOf ? A.nameOf(A.user()) : '내 계정'; } catch (e) { signedName = ''; }
+    if (signedName) setSub('settings', signedName, `${signedName} · 행사 모드 · 저장`);
+    else if (B && B.configured) setSub('settings', '로그인 · 행사', '로그인 · 행사 모드 · 저장 형식');
+    else setSub('settings', '행사 모드', '행사 모드 · 저장 형식 · 앱');
+    // 갤러리: count + up to 3 recent thumbnails
+    if (homeBusy) { homeAgain = true; return; }
+    homeBusy = true; homeAgain = false;
+    const btn = homeBox.querySelector('[data-home="gallery"]');
+    try {
+      let items = [];
+      if (L() && L().available) { try { items = await L().list(); } catch (e) { items = []; } }
+      const n = items.length;
+      const thumbs = items.filter((it) => it && it.thumb).slice(0, 3);
+      const media = btn.firstElementChild;
+      revokeHome();
+      let next;
+      if (thumbs.length) {
+        next = h('span', { class: 'mcs-qthumbs n' + thumbs.length, 'aria-hidden': 'true' });
+        thumbs.forEach((it) => { let u = ''; try { u = URL.createObjectURL(it.thumb); } catch (e) { u = ''; } if (u) { homeUrls.push(u); next.appendChild(h('img', { src: u, alt: '', decoding: 'async' })); } });
+        if (!next.firstChild) next = null;
+      }
+      if (!next) next = h('span', { class: 'mcs-qico', 'aria-hidden': 'true', html: ICONS.gallery });
+      if (media) btn.replaceChild(next, media); else btn.insertBefore(next, btn.firstChild);
+      if (!L() || !L().available) setSub('gallery', '보관한 네컷');
+      else if (n) setSub('gallery', `${n}장`, `${n}장 보관 중`);
+      else setSub('gallery', '아직 없어요');
+      btn.setAttribute('aria-label', n ? `갤러리, 사진 ${n}장` : '갤러리');
+    } catch (e) { console.warn('[shell] home', e); }
+    finally { homeBusy = false; if (homeAgain) setTimeout(refreshHome, 0); }
+  }
+
+  /* ---- MC.shell.addHomeCard ---- */
+  function renderCard(c) {
+    const o = c.opts;
+    const el = c.el || h('button', { type: 'button', class: 'secondary mcs-hcard' });
+    el.className = 'secondary mcs-hcard' + (o.className ? ' ' + o.className : '');
+    el.dataset.homeCard = o.id;
+    el.dataset.order = String(o.order);
+    el.style.order = String(o.order);
+    el.innerHTML = '';
+    const ico = h('span', { class: 'mcs-hico', 'aria-hidden': 'true' });
+    if (o.icon && typeof o.icon === 'object' && o.icon.nodeType) ico.appendChild(o.icon.cloneNode(true));
+    else ico.textContent = String(o.icon == null ? '✨' : o.icon);
+    const tt = h('span', { class: 'mcs-htt' }, h('span', { text: String(o.title || '') }),
+      o.badge ? h('span', { class: 'mcs-hbadge', text: String(o.badge) }) : null);
+    const tx = h('span', { class: 'mcs-htx' }, tt, o.desc ? h('span', { class: 'mcs-hdesc', text: String(o.desc) }) : null);
+    el.append(ico, tx);
+    if (o.label) el.setAttribute('aria-label', String(o.label)); else el.removeAttribute('aria-label');
+    if (o.disabled) el.disabled = true; else el.disabled = false;
+    if (!c.el) {
+      el.addEventListener('click', (e) => {
+        const cur = homeCards.get(el.dataset.homeCard);
+        if (!cur || typeof cur.opts.onClick !== 'function') return;
+        try { const r = cur.opts.onClick(e); if (r && typeof r.catch === 'function') r.catch((err) => console.warn('[shell] home card', err)); }
+        catch (err) { console.warn('[shell] home card', err); }
+      });
+    }
+    c.el = el;
+    return el;
+  }
+  function mountCard(c) {
+    const slot = $('#slotIntro'); if (!slot) return;
+    renderCard(c);
+    if (c.el.parentNode !== slot) slot.appendChild(c.el);   // sortSlot (via the observer, or below) puts it in place
+    sortSlot();
+    updateHome();
+  }
+  function addHomeCard(opts) {
+    opts = Object.assign({}, opts || {});
+    const id = String(opts.id || '').trim();
+    if (!id) throw new Error('MC.shell.addHomeCard: id is required');
+    if (!opts.title) throw new Error('MC.shell.addHomeCard: title is required');
+    opts.id = id;
+    opts.order = Number.isFinite(+opts.order) && opts.order !== null && opts.order !== '' ? +opts.order : 50;
+    let c = homeCards.get(id);
+    if (c) c.opts = opts; else { c = { opts, el: null }; homeCards.set(id, c); }
+    if (homeBox) mountCard(c);
+    return handleOf(id);
+  }
+  function handleOf(id) {
+    return {
+      id,
+      get el() { const c = homeCards.get(id); return c ? c.el : null; },
+      update(patch) { const c = homeCards.get(id); if (!c) return; c.opts = Object.assign({}, c.opts, patch || {}, { id }); if (patch && 'order' in patch) c.opts.order = +patch.order || 0; if (homeBox) mountCard(c); },
+      remove() { removeHomeCard(id); }
+    };
+  }
+  function removeHomeCard(id) {
+    const c = homeCards.get(String(id)); if (!c) return false;
+    homeCards.delete(String(id));
+    if (c.el) c.el.remove();
+    updateHome();
+    return true;
+  }
+
   /* ================= wiring ================= */
   MC.hooks.onShow.push((id) => {
     if (fg && id !== 's-edit') exitFramegen();
@@ -797,6 +1033,7 @@
     if (id === 's-shootopts') syncOptions();
     else if (id === 's-settings') syncSettings();
     else if (id === 's-library') refreshLibrary();
+    else if (id === 's-intro') refreshHome();
     else if (id !== 's-library' && viewer) closeViewer();
     if (ready) Promise.resolve().then(update);
   });
@@ -811,6 +1048,7 @@
     buildLibrary();
     buildSettings();
     buildFramegenUI();
+    buildHome();
     applySaveFormat();
     document.addEventListener('keydown', onKey);   // document bubble phase: before the core's window listener
     // pwa.js has its own header install button; 설정 > 앱 covers it now and the header is full on phones
@@ -827,17 +1065,26 @@
     setInterval(() => { if (onScreen('s-cam') || (bar && !bar.hidden && shootingNow())) update(); }, 500);
     ready = true;
     update();
+    if (onScreen('s-intro')) refreshHome();
   });
 
   MC.shell = {
     go, update, tab: activeTab,
+    addHomeCard, removeHomeCard,
+    homeCards: () => Array.from(homeCards.values()).map((c) => ({ id: c.opts.id, title: c.opts.title, order: c.opts.order, visible: !!(c.el && !c.el.hidden) })),
     saveFormat: () => prefs.saveFmt, setSaveFormat,
+    addShootOption(title, node) {
+      const c = h('div', { class: 'mcs-card', role: 'group', 'aria-label': String(title || '') }, h('h3', { text: String(title || '') }), node || null);
+      extraOpts.push(c);
+      const more = $('#mcsOptMore'); if (more) more.appendChild(c);
+      return c;
+    },
     addSettingsSection(title, node) {
       const c = card(String(title || ''), 'mcsX' + extraSections.length, node || null);
       extraSections.push(c);
       const more = $('#mcsMore'); if (more) more.appendChild(c);
       return c;
     },
-    _t: { enterFramegen, exitFramegen, syncOptions, refreshLibrary, syncSettings, isFramegen: () => !!fg, lastShoot: () => lastShoot, reduceMotion }
+    _t: { refreshHome, updateHome, sortSlot, enterFramegen, exitFramegen, syncOptions, refreshLibrary, syncSettings, isFramegen: () => !!fg, lastShoot: () => lastShoot, reduceMotion }
   };
 })();

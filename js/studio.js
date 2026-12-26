@@ -432,7 +432,7 @@ function sanitizeStudio(raw, out) {
 // Rebuild a cfg from a trusted base: only known keys with the right type, known ids, hex colours.
 function sanitizeCfg(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const ed = raw.edition === 'ny' ? 'ny' : 'xmas';
+  const ed = typeof MC.edOk === 'function' ? MC.edOk(raw.edition) : raw.edition === 'ny' ? 'ny' : 'xmas';
   const base = MC.cfgFromPreset(MC.ED[ed].first);
   const out = clone(base);
   for (const k of Object.keys(base)) {
@@ -743,7 +743,7 @@ const CSS = `
 #stPreMine .st-badge{position:absolute;top:4px;right:4px;font-size:10px;background:${V('accent', 'var(--gold)')};color:#2a1d00;border-radius:5px;padding:0 4px}
 `;
 
-function edLabel(ed) { return ed === 'ny' ? '설날' : '크리스마스'; }
+function edLabel(ed) { const E = MC.ED && typeof MC.edOk === 'function' && MC.ED[MC.edOk(ed)]; return E && E.name ? E.name : ed === 'ny' ? '설날' : '크리스마스'; }
 function tileCanvas(fr, scale) {
   const c = document.createElement('canvas');
   try { MC.compose(c, {...fr.cfg, layout:MC.state.cfg.layout, preset:''}, [], {scale}); } catch (e) { console.warn(e); }
@@ -1455,6 +1455,7 @@ MC.onReady(() => {
 
 // internals for tests
 MC._studio = {sanitizeCfg, sanitizeFrame, logoBox, loadFrames, addFrame, applyFrame, importText, exportFrame, saveCurrent, KEY,
+  resizeLogo,   // js/eventkit.js: same logo downscale (≤512 px, PNG keeps transparency) for 행사 맞춤
   makeTemplate, onOverlayFile, removeOverlay, setOverlayPos, setFx, setSlot, setSlotBorder, addText, setTxt, hitText, pinStickers, unpinStickers,
   makeShareCode, readShareCode, copyShareCode, loadShareCode, getOverlay, putImage, readImageData, inUse, deleteFrame,
   caps:() => ({layer:HAS_LAYER, slots:HAS_SLOTS}), select:id => { selTxt = id; },

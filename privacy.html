@@ -86,6 +86,18 @@
   <li><b>전송 내용</b>: 이용자가 보내기로 한 사진·영상, 같이 찍기의 실시간 카메라 영상(소리 없음). 이 내용은 종단 간 암호화(WebRTC DTLS/SRTP)되어 상대 기기에서만 열 수 있으며, 중계 서버와 개발자는 내용을 볼 수 없습니다.</li>
 </ul>
 
+<h3>2-1. 온라인 공유 앨범을 만들 때 (선택)</h3>
+<ul>
+  <li>로그인한 이용자가 '온라인 앨범 만들기'를 누른 경우에만: 행사 이름·종류·날짜·문구, 이용자가 올린 네컷 사진(JPEG), 앨범을 만든 계정 ID</li>
+  <li>앨범은 추측할 수 없는 링크(무작위 ID)로만 열리며, 링크를 아는 사람은 누구나 보고 저장할 수 있습니다. 서버: Cloudflare Workers·D1</li>
+</ul>
+
+<h3>2-2. 사진 속 메시지를 넣을 때 (선택)</h3>
+<ul>
+  <li>이용자가 직접 녹음한 목소리 메시지나 영상 편지를 사진 QR에 넣은 경우에만: 그 파일, (이용자가 고르면) 작은 네컷 사진, 올린 사람의 계정 ID(익명 포함), 형식·크기·길이, 올린 날짜와 만료일</li>
+  <li>QR이나 링크를 가진 사람은 누구나 로그인 없이 열 수 있습니다. 서버: Cloudflare Workers·KV·D1</li>
+</ul>
+
 <h3>3. 유료 구매 시 처리되는 정보</h3>
 <ul>
   <li>RevenueCat이 만드는 익명 사용자 ID, 구매 기록(상품, 구매·만료 일시, 거래 ID, 스토어 영수증), 앱 버전·기기 플랫폼, IP 주소로 추정한 국가</li>
@@ -108,6 +120,8 @@
   <tr><td>기기 안 정보(사진·영상·설정·프레임·로고)</td><td>이용자가 지우거나 앱을 삭제할 때까지 이용자 기기에 있음. 개발자는 보관하지 않음</td></tr>
   <tr><td>임시 복구본</td><td>새 촬영을 시작할 때 자동 삭제</td></tr>
   <tr><td>연결 정보(연결 ID·코드·IP)</td><td>연결하는 동안만 사용, 개발자는 저장하지 않음. 연결 중계 서비스의 운영 기록은 각 회사 정책에 따름</td></tr>
+  <tr><td>온라인 공유 앨범(사진·행사 정보)</td><td>만든 날부터 최대 90일 뒤 자동 삭제. 만든 이용자가 언제든 지울 수 있고, 계정을 삭제하면 함께 삭제</td></tr>
+  <tr><td>사진 속 메시지(녹음·영상·사진)</td><td>올린 날부터 1년 뒤 자동 삭제. 그 전에 앱 설정에서 언제든 지울 수 있고, 계정을 삭제하면 함께 삭제</td></tr>
   <tr><td>구매 기록(RevenueCat)</td><td>이용 권한을 제공하는 동안. 삭제 요청 시 지체 없이 삭제. 다만 관련 법령이 보존을 요구하면 그 기간</td></tr>
   <tr><td>문의 이메일</td><td>답변 완료 후 1년, 이후 삭제</td></tr>
 </table>
@@ -207,6 +221,11 @@
   <li><b>Connection data</b>: a random temporary connection ID, the 6-digit code, your IP address and network candidates needed to connect.</li>
   <li><b>Content</b>: the photos and videos you choose to send, and the live camera picture in Duo (no sound). Content is end-to-end encrypted (WebRTC DTLS/SRTP) and can only be opened on the other device; relay servers and the developer cannot see it.</li>
 </ul>
+<h3>Online shared album (optional)</h3>
+<ul>
+  <li>Only when a signed-in user taps "Create online album": the event name, type, date and phrase, the 4-cut photos (JPEG) they upload, and the ID of the account that made the album.</li>
+  <li>An album opens only through its unguessable link (a random ID); anyone with the link can view and save the photos. Server: Cloudflare Workers and D1.</li>
+</ul>
 <h3>When you make a purchase</h3>
 <ul>
   <li>An anonymous user ID created by RevenueCat, purchase history (product, purchase and expiry time, transaction ID, store receipt), app version and platform, and a country estimated from your IP address.</li>
@@ -226,6 +245,7 @@
   <li>On-device data stays on your device until you delete it or remove the app; the developer keeps none of it.</li>
   <li>The recovery copy is deleted automatically when a new session starts.</li>
   <li>Connection data is used only while connecting and is not stored by the developer; the relay providers' own logs follow their policies.</li>
+  <li>Online shared albums (photos and event details) are deleted automatically at most 90 days after they are made; the creator can delete them at any time, and they are deleted with the account.</li>
   <li>Purchase records (RevenueCat) are kept while we provide your access and deleted promptly on request, unless the law requires longer.</li>
   <li>Support emails are deleted one year after the issue is closed.</li>
 </ul>

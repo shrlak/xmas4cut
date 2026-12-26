@@ -5,10 +5,11 @@
   "type": "module",
   "description": "Moment Cut API: Cloudflare Worker (free plan) + D1. Firebase ID token checks, Cloudflare TURN, rooms, Kakao login, account deletion, RevenueCat webhook.",
   "scripts": {
-    "test": "node --no-warnings test/worker.test.mjs",
+    "test": "node --no-warnings test/worker.test.mjs && node --no-warnings test/album.test.mjs",
     "dev": "npx wrangler dev",
     "deploy": "npx wrangler deploy",
-    "db:migrate": "npx wrangler d1 migrations apply moment-cut --remote"
+    "db:migrate": "npx wrangler d1 migrations apply moment-cut --remote",
+    "db:migrate:album": "npx wrangler d1 migrations apply moment-cut-album --remote"
   },
   "engines": { "node": ">=22.13" }
 }

@@ -17,6 +17,7 @@
          · 카카오 로그인 (카카오 OAuth → Firebase 커스텀 토큰 발급)
          · 앱(iOS/Android)의 Google/Apple 로그인 중계 (일회용 티켓)
          · 계정 삭제, RevenueCat 웹훅 → 유료 권한 기록
+         · 사진 속 메시지: 목소리·영상 편지 파일은 Workers KV(무료), 기록은 D1 (server/src/message.js)
 ```
 
 - **Cloud Functions는 안 써요.** Blaze(종량제, 결제 계정 필요) 플랜에서만 쓸 수 있어서예요. 서버 일은 전부 Cloudflare Worker가 해요.
@@ -85,7 +86,8 @@
 cd christmas-4cut/server
 npx wrangler login                          # 브라우저로 Cloudflare 로그인
 npx wrangler d1 create moment-cut           # 출력된 database_id 를 wrangler.toml 의 database_id 에 붙여 넣기
-npx wrangler d1 migrations apply moment-cut --remote   # 테이블 만들기 (migrations/0001_init.sql)
+npx wrangler d1 migrations apply moment-cut --remote   # 테이블 만들기 (migrations/0001_init.sql, 0002_messages.sql)
+npx wrangler kv namespace create moment-cut-messages  # 출력된 id 를 wrangler.toml 의 [[kv_namespaces]] id 에 붙여 넣기 (3-3 참고)
 ```
 
 `server/wrangler.toml`의 `[vars]`를 채워요(공개해도 되는 값만 있어요):
@@ -130,8 +132,54 @@ curl <워커주소>/health      # {"ok":true,"providers":["google","apple","kaka
 
 `providers`에 빠진 게 있으면 그 제공자의 값이 아직 안 들어간 거예요(앱 로그인 화면에서 “이 로그인 방법은 아직 준비 중이에요”가 떠요).
 
-- 매일 04:00 UTC에 오래된 방·횟수 기록·티켓을 지우는 예약 작업이 같이 올라가요(`[triggers]`).
+- 매일 04:00 UTC에 오래된 방·횟수 기록·티켓·기간이 지난 메시지 기록을 지우는 예약 작업이 같이 올라가요(`[triggers]`).
 - 로그 보기: `npx wrangler tail` 또는 대시보드 → Worker → Logs.
+
+### 3-3. 사진 속 메시지 저장소 (Workers KV, 무료)
+
+사진에 넣는 QR을 찍으면 나오는 **목소리 메시지(최대 60초)·영상 편지(최대 15초)** 파일을 Workers KV에 저장해요. 기록(누가 올렸는지, 형식, 크기, 만료일, 재생 화면용 작은 사진)은 D1 `messages` 테이블에 있어요. R2와 Firebase Storage는 결제 수단 등록이 필요해서 안 써요.
+
+1. 네임스페이스 만들기(3-2에서 이미 했으면 건너뛰어요):
+   ```bash
+   cd christmas-4cut/server
+   npx wrangler kv namespace create moment-cut-messages
+   ```
+   출력에 나오는 `id = "…"` 값을 `server/wrangler.toml`의
+   ```toml
+   [[kv_namespaces]]
+   binding = "MSG"
+   id = "REPLACE_ME"
+   ```
+   에서 `REPLACE_ME` 자리에 넣어요. `binding = "MSG"` 이름은 바꾸지 마세요(코드가 이 이름을 써요).
+   - 대시보드로 해도 돼요: **Storage & Databases → KV → Create** → 이름 `moment-cut-messages` → 만든 뒤 보이는 ID를 복사.
+2. 테이블 만들기(3-2에서 했으면 이미 들어 있어요): `npx wrangler d1 migrations apply moment-cut --remote` → `0002_messages.sql`이 적용돼요.
+3. `npx wrangler deploy` → 확인:
+   ```bash
+   curl <워커주소>/health      # … "messages":true 가 보여야 해요
+   ```
+4. 한도 조절(선택): `wrangler.toml`의 `[vars]`에서 바꾸고 다시 `npx wrangler deploy`.
+
+| 이름 | 기본값 | 뜻 |
+|---|---|---|
+| `MSG_TTL_DAYS` | `365` | 메시지가 남아 있는 기간(일). 지나면 KV가 알아서 지워요 |
+| `MSG_DAILY_CAP` | `400` | 하루(UTC) 전체 새 메시지 수. KV 무료 쓰기 한도(하루 1,000번) 안에 들도록 |
+| `MSG_STORAGE_CAP_MB` | `900` | 녹음 파일 전체 크기. KV 무료 저장 1 GB 안 |
+| `MSG_PHOTO_STORAGE_CAP_MB` | `100` | 재생 화면용 사진 전체 크기(D1에 저장, D1 무료 DB 하나 500 MB 안) |
+| `MSG_MAX_PER_USER` | `30` | 계정 하나가 동시에 가질 수 있는 메시지 수 |
+| `MSG_USER_DAILY` / `MSG_IP_DAILY` | `10` / `30` | 하루 올리기 횟수(계정별 / IP별) |
+| `MSG_VOICE_MAX_SEC` / `MSG_VIDEO_MAX_SEC` | `60` / `15` | 최대 길이(초) |
+| `MSG_VOICE_MAX_KB` / `MSG_VIDEO_MAX_KB` / `MSG_PHOTO_MAX_KB` | `1024` / `3072` / `160` | 파일 하나 최대 크기 |
+
+어떻게 지켜지나요:
+- **올리기**는 Firebase ID 토큰(익명도 됨)이 있어야 하고, 계정·IP별 하루 횟수와 전체 하루 한도, 저장 공간 한도를 서버가 확인해요. 형식은 `audio/webm·ogg·mp4`, `video/webm·mp4`만 받고, 파일 앞부분이 실제로 그 형식인지도 봐요.
+- **듣기**(`<워커주소>/m/<id>`)는 로그인 없이 돼요. 대신 id가 128비트 무작위 값이라 링크(QR)를 가진 사람만 열 수 있어요(“링크가 있는 사람만 보기”와 같아요). IP당 10분에 300번까지.
+- **지우기**: 앱 **설정 → 사진 속 메시지**에서 하나씩, 또는 **계정 삭제** 때 전부 지워져요. KV 삭제가 무료 한도(하루 1,000번) 때문에 실패하면 바로 재생은 막고, 파일은 다음 날 예약 작업이 마저 지워요.
+- 한도에 닿으면 앱은 “오늘 올릴 수 있는 메시지가 다 찼어요” 같은 안내를 보여 주고, 사진은 QR 없이 그대로 저장돼요.
+- 서버가 설정되지 않았으면 앱은 녹음을 기기에만 두고(파일로 저장 가능) QR은 그리지 않아요.
+
+앱에서 마이크를 쓰려면(웹은 브라우저가 물어봐요):
+- iOS `Info.plist`에 `NSMicrophoneUsageDescription`(예: “사진 속 목소리 메시지를 녹음하려면 마이크가 필요해요.”)
+- Android `AndroidManifest.xml`에 `android.permission.RECORD_AUDIO`, `android.permission.MODIFY_AUDIO_SETTINGS`
 
 ## 4. 카카오 로그인 (무료)
 
@@ -195,7 +243,8 @@ API_BASE: 'https://moment-cut-api.<서브도메인>.workers.dev',   // 끝에 / 
 3. 앱(실기기)에서도 세 가지 로그인 → 시스템 브라우저 시트가 열렸다가 앱으로 돌아오면 성공.
 4. 결과 화면 **폰으로 받기** → 콘솔에서 `await MC.getIceServers()` 하면 `turn.cloudflare.com` 주소가 보여요.
 5. 같이 찍기: 방 코드가 생기고, 다른 기기에서 코드를 넣으면 연결돼요. 틀린 코드를 11번 넣으면 “시도가 너무 많아요”.
-6. `npx wrangler tail`에서 오류가 없는지 확인.
+6. 사진 속 메시지: 꾸미기 화면 **💌 메시지 넣기** → 녹음 → **이걸로 넣기** → 사진 오른쪽 아래에 QR이 생기면 성공. 휴대폰 카메라로 QR을 찍으면 재생 화면이 열려요. **설정 → 사진 속 메시지**에서 지우면 그 QR은 “메시지를 찾지 못했어요”가 돼요.
+7. `npx wrangler tail`에서 오류가 없는지 확인.
 
 ## 9. 나중에 유료로 바꿀 때
 
@@ -213,7 +262,8 @@ API_BASE: 'https://moment-cut-api.<서브도메인>.workers.dev',   // 끝에 / 
 | Cloud Functions | **Spark에서 못 씀**(Blaze 전용) | 안 써요 |
 | Cloud Firestore (Spark) | 저장 1 GiB, 읽기 5만/일, 쓰기 2만/일 | 안 써요 |
 | Cloudflare Workers Free | 요청 **하루 100,000회**(UTC 자정에 초기화), 요청당 CPU **10 ms**, 서브리퀘스트 50개 | 기기당 TURN 1회/시간 + 방 만들기/들어가기 정도. 초과하면 1027 오류 → 앱은 TURN을 STUN으로 낮추고 방 기능은 “서버에 연결하지 못했어요”를 보여요 |
-| Cloudflare D1 Free | 읽기 **하루 500만 행**, 쓰기 **하루 10만 행**, 저장 5 GB | 요청 하나에 쓰기 1~3행(횟수 제한 기록) |
+| Cloudflare D1 Free | 읽기 **하루 500만 행**, 쓰기 **하루 10만 행**, 저장 5 GB(데이터베이스 하나는 **500 MB**), 값 하나 2 MB | 요청 하나에 쓰기 1~3행(횟수 제한 기록). 메시지 재생 화면 사진은 합쳐서 100 MB까지만 |
+| Cloudflare Workers KV Free | 읽기 **하루 100,000번**, 쓰기 **하루 1,000번**, 삭제 하루 1,000번, 목록 하루 1,000번, 저장 **1 GB**, 값 하나 **25 MiB**, 만료 키는 저절로 지워지고 저장량에서도 빠져요(UTC 자정 초기화) | 사진 속 메시지 하나 = 쓰기 1번. 하루 400개, 전체 900 MB, 목소리 1 MB·영상 3 MB까지로 막아 둬서 한도 안에 있어요 |
 | Cloudflare Realtime TURN | 매월 **1,000 GB 무료**(SFU와 합산), 넘으면 GB당 $0.05, Cloudflare→기기 방향만 계산 | 직접 연결이 안 될 때만 중계돼요 |
 | 카카오 로그인 | 무료 | 이메일은 안 받아요 |
 | Apple 로그인 | Apple Developer Program(연 $99)에 포함 | 앱 출시에 어차피 필요 |
@@ -228,7 +278,9 @@ API_BASE: 'https://moment-cut-api.<서브도메인>.workers.dev',   // 끝에 / 
 - 계정 삭제 REST(accounts:delete, `firebaseauth.users.delete` 권한): <https://docs.cloud.google.com/identity-platform/docs/reference/rest/v1/accounts/delete>
 - 웹이 Firebase Hosting이 아닐 때 로그인 방법(팝업 또는 직접 처리): <https://firebase.google.com/docs/auth/web/redirect-best-practices>
 - Cloudflare Workers 한도: <https://developers.cloudflare.com/workers/platform/limits>
-- Cloudflare D1 요금·한도: <https://developers.cloudflare.com/d1/platform/pricing/>
+- Cloudflare D1 요금·한도: <https://developers.cloudflare.com/d1/platform/pricing/>, <https://developers.cloudflare.com/d1/platform/limits/>
+- Cloudflare Workers KV 한도·요금(무료: 하루 읽기 10만·쓰기 1,000·삭제 1,000, 저장 1 GB, 값 25 MiB): <https://developers.cloudflare.com/kv/platform/limits/>, <https://developers.cloudflare.com/kv/platform/pricing/>
+- KV 만료 키(`expiration`/`expirationTtl`, 60초 이상, 만료되면 지워지고 저장량에서 빠짐): <https://developers.cloudflare.com/kv/api/write-key-value-pairs/>
 - Cloudflare Realtime 요금: <https://developers.cloudflare.com/realtime/pricing/>
 - Cloudflare TURN 자격 증명 발급(generate-ice-servers): <https://developers.cloudflare.com/realtime/turn/generate-credentials/>
 - 카카오 로그인 REST API: <https://developers.kakao.com/docs/latest/en/kakaologin/rest-api>
@@ -262,11 +314,13 @@ API_BASE: 'https://moment-cut-api.<서브도메인>.workers.dev',   // 끝에 / 
 >
 > **요청 기록**  남용을 막기 위해 IP 주소를 **원래 값이 아닌 해시값으로만** 시간 단위로 세고, 하루 뒤 지워요.
 >
-> **방 기록**  같이 찍기·손님 갤러리 방의 코드, 만든 사람 ID, 들어온 사람 ID(또는 IP 해시), 시간을 저장하고 방이 닫힌 지 하루 뒤 지워요. 사진·영상은 서버에 저장하지 않고 기기끼리 바로 보내요.
+> **방 기록**  같이 찍기·손님 갤러리 방의 코드, 만든 사람 ID, 들어온 사람 ID(또는 IP 해시), 시간을 저장하고 방이 닫힌 지 하루 뒤 지워요. 같이 찍기·손님 갤러리의 사진·영상은 서버에 저장하지 않고 기기끼리 바로 보내요.
 >
-> **처리 위탁·국외 이전**  Google LLC(Firebase 인증: 계정 ID, 이름, 이메일, 프로필 사진 주소, 미국 등), Cloudflare, Inc.(서버·데이터베이스·TURN 중계: IP 주소, 위의 방·요청 기록, 중계 중인 암호화된 데이터, 전 세계 데이터센터), Kakao Corp.(카카오 로그인), Apple Inc.(Apple 로그인), RevenueCat, Inc.(구매 확인: 계정 ID). 서버 설정 후 Metered 항목은 지워요.
+> **사진 속 메시지(선택)**  직접 녹음한 목소리 메시지나 영상 편지를 사진 QR에 넣으면, 그 파일과 (고르면) 작은 네컷 사진을 서버에 저장해요. 함께 저장하는 것: 올린 사람의 계정 ID(익명 포함), 형식, 크기, 길이, 올린 날짜와 만료일. QR이나 링크를 가진 사람은 누구나 로그인 없이 열 수 있어요. 기본 1년 뒤 자동으로 지워지고, 그 전에 앱 설정에서 언제든 지울 수 있으며, 계정을 삭제하면 함께 지워져요.
 >
-> **계정 삭제**  앱 오른쪽 위 계정 → 계정 삭제. 로그인 정보, 이용권 기록, 카카오 연결 정보가 지워져요. App Store·Google Play 구독은 따로 해지해야 해요.
+> **처리 위탁·국외 이전**  Google LLC(Firebase 인증: 계정 ID, 이름, 이메일, 프로필 사진 주소, 미국 등), Cloudflare, Inc.(서버·데이터베이스·TURN 중계·메시지 저장: IP 주소, 위의 방·요청 기록, 중계 중인 암호화된 데이터, 사진 속 메시지 파일과 사진, 전 세계 데이터센터), Kakao Corp.(카카오 로그인), Apple Inc.(Apple 로그인), RevenueCat, Inc.(구매 확인: 계정 ID). 서버 설정 후 Metered 항목은 지워요.
+>
+> **계정 삭제**  앱 오른쪽 위 계정 → 계정 삭제. 로그인 정보, 이용권 기록, 카카오 연결 정보, 올린 사진 속 메시지가 지워져요. App Store·Google Play 구독은 따로 해지해야 해요.
 
 ## SDK 다시 만들기 (Firebase 버전을 올릴 때만)
 

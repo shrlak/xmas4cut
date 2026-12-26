@@ -117,6 +117,7 @@ export function errorResponse(req, env, e) {
   const body = { error: e.code || 'server', message: status >= 500 && !e.code ? 'server error' : (e.message || e.code) };
   const extra = {};
   if (e.extra && e.extra.retryAfter) { body.retryAfter = e.extra.retryAfter; extra['Retry-After'] = String(e.extra.retryAfter); }
+  if (e.extra && e.extra.maxBytes) body.maxBytes = e.extra.maxBytes;
   return json(req, env, status, body, extra);
 }
 

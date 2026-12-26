@@ -8,14 +8,29 @@
 //   POST /v1/delete-account     { confirm:'DELETE' }                 → { ok }
 //   POST /v1/revenuecat-webhook (RevenueCat, Authorization: <REVENUECAT_WEBHOOK_SECRET>)
 //   GET  /auth/start, GET|POST /auth/callback/<google|apple|kakao>   (OAuth broker, see oauth.js)
+//   POST /v1/message-create|message-photo|message-delete|message-list, GET /m/<id>[/info|/photo]  (see message.js)
+//   POST /v1/album-create|album-upload|album-view|album-mine|album-delete, GET /album/<id>/<photo>.jpg  (공유 앨범, see album.js)
 //   GET  /health
 // Every /v1 call except the webhook carries "Authorization: Bearer <Firebase ID token>" (anonymous sessions too).
 // turn-credentials and room-join also accept calls WITHOUT a token (event guests whose anonymous sign-up was refused
 // by Firebase's 100-accounts-per-IP-per-hour limit); those are limited per IP only.
-import { HttpError, clientIp, corsHeaders, envFlag, errorResponse, html, isSet, json, log, now, randomCode, randomPeerId, randomUuid, readJson, requireEnv, sha256Hex } from './util.js';
+import { HttpError, corsHeaders, envFlag, errorResponse, html, isSet, json, log, now, randomCode, randomPeerId, randomUuid, readJson, requireEnv, sha256Hex } from './util.js';
+import { hit, ipSubject, limitBy } from './limits.js';
 import { verifyFirebaseIdToken, googleAccessToken } from './jwt.js';
 import { handleWebhook, isEntitled } from './revenuecat.js';
 import * as oauth from './oauth.js';
+import * as messages from './message.js';
+import * as album from './album.js';
+
+// Feature route modules. Each may export (all optional):
+//   routes   { '<name>': { fn(req, env, body, who), auth: 'required'|'optional', raw?: true } }  → POST /v1/<name>
+//            (raw: the handler reads the request body itself; body is null)
+//   http     [ { methods: ['GET', …], match: RegExp, fn(req, env, match) → Response } ]  (public, non-/v1 paths)
+//   health(env)        → object merged into /health (booleans only)
+//   cleanup(env)       → daily cron housekeeping
+//   deleteUser(env, uid) → called by delete-account before our own rows are removed
+// To add one: import it above and append it here (e.g. an event album module).
+const MODULES = [messages, album];
 
 // Fixed-window limits [max, window seconds].
 export const LIMITS = {
@@ -30,29 +45,9 @@ const ROOM_TTL = 2 * 3600 * 1000;
 const ROOM_MAX_LIFE = 24 * 3600 * 1000;
 const MAX_GUESTS = { duo: 3, gallery: null };
 
-/* ---------- rate limits (D1 fixed windows) ---------- */
-export async function hit(env, bucket, subject, [max, windowSec]) {
-  const w = Math.floor(now() / 1000 / windowSec) * windowSec;
-  const row = await env.DB.prepare(`INSERT INTO rate_limits (bucket, subject, window_start, hits) VALUES (?, ?, ?, 1)
-    ON CONFLICT (bucket, subject, window_start) DO UPDATE SET hits = hits + 1 RETURNING hits`).bind(bucket, subject, w).first();
-  if (row && row.hits <= max) return;
-  const retryAfter = Math.max(1, Math.ceil(w + windowSec - now() / 1000));
-  throw new HttpError(429, 'rate_limited', 'too many requests', { retryAfter });
-}
-async function ipSubject(req, env) {
-  const ip = clientIp(req);
-  if (!ip) return null;
-  return 'ip:' + (await sha256Hex((isSet(env.RATE_LIMIT_SALT) ? env.RATE_LIMIT_SALT : 'moment-cut') + '|' + ip)).slice(0, 32);
-}
-async function limit(req, env, name, caller) {
-  const L = LIMITS[name];
-  if (L.user && caller) await hit(env, name, 'u:' + caller.uid, L.user);
-  if (L.ip) {
-    const s = await ipSubject(req, env);
-    if (s) await hit(env, name + '-ip', s, L.ip);
-    else if (!caller) throw new HttpError(401, 'auth', 'sign-in required');   // never unlimited
-  }
-}
+/* ---------- rate limits (D1 fixed windows, see limits.js) ---------- */
+export { hit };
+const limit = (req, env, name, caller) => limitBy(req, env, name, caller, LIMITS[name]);
 
 /* ---------- caller ---------- */
 async function caller(req, env, required) {
@@ -184,7 +179,9 @@ async function deleteAccount(req, env, body, who) {
       if (!r.ok && r.status !== 404) log('delete-account', 'revenuecat delete failed', { status: r.status });
     } catch (e) { log('delete-account', 'revenuecat delete error', { error: String(e) }); }
   }
-  // 4) Our rows. deleted_users makes the user's still-valid ID token (≤ 1 h) useless from now on.
+  // 4) Feature modules (voice/video messages, …): stored media and their rows.
+  for (const mod of MODULES) if (typeof mod.deleteUser === 'function') await mod.deleteUser(env, uid);
+  // 5) Our rows. deleted_users makes the user's still-valid ID token (≤ 1 h) useless from now on.
   const t = now();
   await env.DB.batch([
     env.DB.prepare('DELETE FROM room_guests WHERE guest = ?').bind('u:' + uid),
@@ -210,16 +207,21 @@ export async function cleanup(env) {
     env.DB.prepare('DELETE FROM revenuecat_events WHERE received_at < ?').bind(t - 30 * 86400000),
     env.DB.prepare('DELETE FROM deleted_users WHERE deleted_at < ?').bind(t - 2 * 86400000)
   ]);
+  for (const mod of MODULES) {
+    if (typeof mod.cleanup !== 'function') continue;
+    try { await mod.cleanup(env); } catch (e) { log('cleanup', 'module cleanup failed', { error: String(e && e.message || e) }); }
+  }
 }
 
 /* ---------- router ---------- */
-const ROUTES = {
+const ROUTES = Object.assign({
   'turn-credentials': { fn: turnCredentials, auth: 'optional' },
   'room-create': { fn: roomCreate, auth: 'required' },
   'room-join': { fn: roomJoin, auth: 'optional' },
   'delete-account': { fn: deleteAccount, auth: 'required' },
   'auth-redeem': { fn: async (req, env, body, who) => { await limit(req, env, 'redeem', null); return oauth.redeem(env, body, who); }, auth: 'optional' }
-};
+}, ...MODULES.map((mod) => mod.routes || {}));
+const HTTP = MODULES.flatMap((mod) => mod.http || []);
 
 export default {
   async fetch(req, env) {
@@ -227,7 +229,15 @@ export default {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     try {
       if (path === '/health') {
-        return json(req, env, 200, { ok: true, providers: oauth.PROVIDERS.filter((p) => oauth.providerEnabled(env, p)), turn: isSet(env.CF_TURN_KEY_ID), enforce: envFlag(env.ENFORCE_ENTITLEMENTS) });
+        const extra = Object.assign({}, ...MODULES.map((mod) => (typeof mod.health === 'function' ? mod.health(env) : {})));
+        return json(req, env, 200, Object.assign({ ok: true, providers: oauth.PROVIDERS.filter((p) => oauth.providerEnabled(env, p)), turn: isSet(env.CF_TURN_KEY_ID), enforce: envFlag(env.ENFORCE_ENTITLEMENTS) }, extra));
+      }
+      for (const r of HTTP) {
+        const hm = r.match.exec(path);
+        if (!hm) continue;
+        if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req, env) });
+        if (!r.methods.includes(req.method)) throw new HttpError(405, 'method_not_allowed');
+        return await r.fn(req, env, hm);
       }
       if (path === '/auth/start' && req.method === 'GET') {
         try {
@@ -254,7 +264,7 @@ export default {
       if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed');
       requireEnv(env, 'FIREBASE_PROJECT_ID');
       const who = await caller(req, env, route.auth === 'required');
-      const body = await readJson(req);
+      const body = route.raw ? null : await readJson(req);
       return json(req, env, 200, await route.fn(req, env, body, who));
     } catch (e) {
       if (!(e instanceof HttpError)) { log('worker', 'error', { path, error: String(e && e.stack || e) }); return errorResponse(req, env, new HttpError(500, 'server', 'server error')); }

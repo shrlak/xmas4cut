@@ -41,6 +41,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 네컷 촬영용 카메라 (WebView getUserMedia → BridgeWebChromeClient.onPermissionRequest가 런타임 권한을 요청한 뒤 grant) -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 사진 속 메시지: voice message / video letter recording -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Google Play Billing (RevenueCat 플러그인이 병합하지만 명시) -->
     <uses-permission android:name="com.android.vending.BILLING" />
     <!-- Android 9 이하에서 사진첩 저장 (@capacitor-community/media) -->

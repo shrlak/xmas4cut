@@ -46,7 +46,7 @@
   const sizeOf = (d) => (d == null ? 0 : d.byteLength != null ? d.byteLength : (d.size || 0));
   const once = (o, ev, f) => (typeof o.once === 'function' ? o.once(ev, f) : o.on(ev, f));
   const off = (o, ev, f) => { try { if (typeof o.off === 'function') o.off(ev, f); } catch (e) { /* ignore */ } };
-  const okEd = (ed) => (ed === 'ny' || ed === 'xmas' ? ed : 'xmas');
+  const okEd = (ed) => (typeof MC.edOk === 'function' ? MC.edOk(ed) : ed === 'ny' || ed === 'xmas' ? ed : 'xmas');
   const err = (type) => Object.assign(new Error(type), { type });
 
   // Wait for `ev` on `obj`; reject on timeout or when `errSrc` emits 'error'.

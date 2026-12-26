@@ -401,7 +401,7 @@ function nextCont() {
 
 async function restore(data) {
   const blobs = data.blobs.slice(0, countShots(data.blobs));
-  const ed = data.meta.edition === 'ny' ? 'ny' : 'xmas';
+  const ed = typeof MC.edOk === 'function' ? MC.edOk(data.meta.edition) : data.meta.edition === 'ny' ? 'ny' : 'xmas';
   try { MC.cancelShooting() } catch (e) {}
   MC.setEdition(ed);                      // loads that edition's cfg and clears stickers, so set the rest after it
   const canvases = [];
