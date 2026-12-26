@@ -25,6 +25,7 @@
   /* ---------------- helpers ---------------- */
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  function add(p, ...kids) { for (const c of kids.flat()) if (c != null && c !== false) p.append(c); return p; }
   function h(tag, props, ...kids) {
     const e = document.createElement(tag);
     if (props) for (const k in props) {
@@ -497,7 +498,7 @@
         grid.appendChild(b);
       });
       empty.hidden = !!libItems.length; empty.className = 'mcs-empty'; empty.innerHTML = '';
-      if (!libItems.length) empty.append(h('p', { text: '아직 담긴 사진이 없어요. 네컷을 저장하거나 QR로 받으면 여기에 모여요.' }),
+      if (!libItems.length) add(empty, h('p', { text: '아직 담긴 사진이 없어요. 네컷을 저장하거나 QR로 받으면 여기에 모여요.' }),
         h('button', { class: 'primary', type: 'button', text: '📸 촬영하러 가기', onclick: () => go('shoot') }));
       drawTools();
       // photos from before signing in
@@ -519,12 +520,12 @@
     const tools = $('#mcsLibTools'); tools.innerHTML = '';
     if (!libItems.length) return;
     if (!selecting) {
-      tools.append(h('span', { class: 'mcs-selcount', text: `${libItems.length}장` }),
+      add(tools, h('span', { class: 'mcs-selcount', text: `${libItems.length}장` }),
         h('button', { class: 'secondary', type: 'button', text: '선택', onclick: () => { selecting = true; sel.clear(); refreshLibrary(); } }));
       return;
     }
     const all = sel.size === libItems.length;
-    tools.append(h('span', { class: 'mcs-selcount', 'aria-live': 'polite', text: `${sel.size}장 골랐어요` }),
+    add(tools, h('span', { class: 'mcs-selcount', 'aria-live': 'polite', text: `${sel.size}장 골랐어요` }),
       h('button', { class: 'secondary', type: 'button', text: all ? '모두 풀기' : '모두 고르기', onclick: () => { if (all) sel.clear(); else libItems.forEach((x) => sel.add(x.id)); refreshLibrary(); } }),
       h('button', { class: 'secondary mcs-linkdanger', type: 'button', text: '지우기', disabled: sel.size ? null : true, onclick: deleteSelected }),
       h('button', { class: 'secondary', type: 'button', text: '완료', onclick: () => { selecting = false; sel.clear(); refreshLibrary(); } }));
@@ -653,20 +654,20 @@
     box.innerHTML = '';
     const B = MC.backend, A = MC.auth;
     if (!B || !B.configured || !A) {
-      box.append(h('p', { class: 'mcs-calm', text: '로그인은 준비하고 있어요. 지금은 로그인하지 않아도 모든 기능을 쓸 수 있어요.' }));
+      add(box, h('p', { class: 'mcs-calm', text: '로그인은 준비하고 있어요. 지금은 로그인하지 않아도 모든 기능을 쓸 수 있어요.' }));
       return;
     }
     if (A.signedIn()) {
       const u = A.user(), p = (A.providerOf && A.providerOf(u)) || 'user';
       const av = h('span', { class: 'mca-av p-' + p, html: A.icon ? A.icon(p) : '' });
       const lbl = (A.providers ? A.providers() : []).find((x) => x.id === p);
-      box.append(h('div', { class: 'mcs-me' }, av, h('span', { style: 'min-width:0' }, h('b', { text: A.nameOf ? A.nameOf(u) : '내 계정' }), h('small', { text: lbl ? lbl.label + '로 로그인했어요' : '로그인했어요' }))),
+      add(box, h('div', { class: 'mcs-me' }, av, h('span', { style: 'min-width:0' }, h('b', { text: A.nameOf ? A.nameOf(u) : '내 계정' }), h('small', { text: lbl ? lbl.label + '로 로그인했어요' : '로그인했어요' }))),
         h('div', { class: 'mcs-row' },
           h('button', { class: 'secondary', type: 'button', text: '로그아웃', onclick: () => A.signOut() }),
           h('button', { class: 'secondary', type: 'button', text: '계정 관리 · 삭제', onclick: () => A.open() })));
       return;
     }
-    box.append(h('p', { text: '로그인하면 이 기기 갤러리가 계정별로 나뉘고, 이용권을 다른 기기에서도 쓸 수 있어요. 로그인하지 않아도 촬영은 그대로 할 수 있어요.' }));
+    add(box, h('p', { text: '로그인하면 이 기기 갤러리가 계정별로 나뉘고, 이용권을 다른 기기에서도 쓸 수 있어요. 로그인하지 않아도 촬영은 그대로 할 수 있어요.' }));
     const list = h('div', { class: 'mcs-login' });
     (A.providers ? A.providers() : [{ id: 'apple', button: 'Apple로 로그인' }, { id: 'google', button: 'Google 계정으로 로그인' }, { id: 'kakao', button: '카카오 로그인' }]).forEach((p) => {
       const b = h('button', { class: 'mca-btn p-' + p.id, type: 'button', html: A.icon ? A.icon(p.id) : '' });
@@ -675,15 +676,15 @@
       b.addEventListener('click', () => { A.open(); A.signIn(p.id); });
       list.appendChild(b);
     });
-    box.append(list);
+    add(box, list);
   }
 
   function drawEvent() {
     const box = $('#mcsEvBody'); if (!box) return;
     box.innerHTML = '';
-    if (!MC.event || typeof MC.event.open !== 'function') { box.append(h('p', { text: '이 버전에서는 행사 모드를 쓸 수 없어요.' })); return; }
+    if (!MC.event || typeof MC.event.open !== 'function') { add(box, h('p', { text: '이 버전에서는 행사 모드를 쓸 수 없어요.' })); return; }
     const o = MC.event.options ? MC.event.options() : { on: MC.event.isOn() };
-    box.append(
+    add(box, 
       h('p', { text: '손님이 쓰는 동안 메뉴를 숨기고, 다 찍으면 처음 화면으로 돌아가요. 끌 때는 관리자 PIN이 필요해요.' }),
       h('div', { class: 'mcs-kv' }, h('span', { text: '상태' }), h('span', { class: 'mcs-status' + (o.on ? ' on' : ''), text: o.on ? '켜져 있어요' : '꺼져 있어요' })),
       h('div', { class: 'mcs-kv' }, h('span', { text: '아무도 안 쓰면 처음으로' }), h('b', { text: (o.idle || 60) + '초' })),
@@ -697,7 +698,7 @@
   function drawEdition() {
     const box = $('#mcsEdBody'); if (!box) return;
     box.innerHTML = '';
-    box.append(h('div', { class: 'mcs-kv' }, h('span', { text: '지금 에디션' }), h('b', { text: edName(MC.state.edition) })),
+    add(box, h('div', { class: 'mcs-kv' }, h('span', { text: '지금 에디션' }), h('b', { text: edName(MC.state.edition) })),
       h('div', { class: 'mcs-row', style: 'margin-top:12px' },
         h('button', { class: 'secondary', type: 'button', text: '에디션 바꾸기', onclick: () => { if (MC.confirmLeave()) { exitFramegen(); MC.goEditionPicker(); update(); } } })),
       h('p', { class: 'small', text: '크리스마스와 설날 중에서 다시 골라요. 찍던 사진은 사라져요.' }));
@@ -711,7 +712,7 @@
     const est = lib ? await lib.estimate() : { usage: 0, quota: 0 };
     const kept = lib ? await lib.persisted() : false;
     box.innerHTML = '';
-    box.append(
+    add(box, 
       h('div', { class: 'mcs-kv' }, h('span', { text: '갤러리 사진 (이 기기)' }), h('b', { text: n + '장' })),
       h('div', { class: 'mcs-kv' }, h('span', { text: '저장한 프레임' }), h('b', { text: frames + '개' })),
       est.quota ? h('div', { class: 'mcs-kv' }, h('span', { text: '쓰는 공간' }), h('b', { text: `${fmtBytes(est.usage)} / 약 ${fmtBytes(est.quota)}` })) : null,
@@ -748,7 +749,7 @@
     const C = window.MC_CONFIG || {};
     const ver = C.APP_VERSION || C.version || '';
     box.innerHTML = '';
-    box.append(h('div', { class: 'mcs-kv' }, h('span', { text: '버전' }), h('b', { text: ver ? ver + (C.BUILD ? ` (${C.BUILD})` : '') : '—' })),
+    add(box, h('div', { class: 'mcs-kv' }, h('span', { text: '버전' }), h('b', { text: ver ? ver + (C.BUILD ? ` (${C.BUILD})` : '') : '—' })),
       h('div', { class: 'mcs-links' },
         h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', text: '개인정보처리방침' }),
         h('a', { href: 'terms.html', target: '_blank', rel: 'noopener', text: '이용약관' }),
