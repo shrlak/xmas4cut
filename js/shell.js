@@ -110,6 +110,10 @@
     .mc-tabbar button svg{width:20px;height:20px;padding:0;background:none!important}
     .mc-tabbar button[aria-current="page"]{background:var(--mc-sel-bg)}
   }
+  @media (min-width:701px){
+    body.mc-tabs .panel{max-height:calc(100vh - 110px - var(--mc-tabbar-h) - 24px - env(safe-area-inset-bottom,0px))}
+    body.mc-tabs .frame-pick .side{max-height:calc(100vh - 120px - var(--mc-tabbar-h) - 24px - env(safe-area-inset-bottom,0px))}
+  }
   body.mc-tabs main{padding-bottom:calc(var(--mc-tabbar-h) + 30px + env(safe-area-inset-bottom,0px))}
   body.mc-tabs .toast{bottom:calc(var(--mc-tabbar-h) + 22px + env(safe-area-inset-bottom,0px))}
   body.mc-tabs .mcn-bar{bottom:calc(var(--mc-tabbar-h) + 18px + env(safe-area-inset-bottom,0px))}
