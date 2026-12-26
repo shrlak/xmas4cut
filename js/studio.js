@@ -18,6 +18,10 @@
  *   frameStickers [{x, y, s, r, k, e | a | t:'text'+e+c}]  max 30, drawn on every photo of the frame
  * Storage: localStorage 'momentcut:myframes' (array, newest first, max 20); overlay images in IndexedDB.
  * Applying a saved frame keeps the current layout (세로/가로/사각형), like the built-in presets do.
+ *
+ * Edit targets: every edit op takes an optional target T = {cfg, render(), soon(), mark(), sync(part), lists(), sel}
+ * (default LIVE = MC.state.cfg + the editor UI). js/frametab.js passes its own draft target, so editing a frame
+ * there never touches the cfg used for the next shoot until the user saves/applies.
  */
 (() => {
 'use strict';
@@ -48,6 +52,8 @@ let HAS_SLOTS = false;                                             // core patch
 let pro = null;            // null = unknown, then the result of MC.entitled('studio')
 let built = false, ready = false;
 let selTxt = '';           // id of the extra text being edited
+const redrawFns = new Set(), changeFns = new Set();   // js/frametab.js: async image loads / saved-frame list changes
+function notify(set) { for (const f of set) { try { f(); } catch (e) { console.warn(e); } } }
 
 /* ---------------- image cache (decoded logos) ---------------- */
 const imgCache = new Map();  // src -> {img, ok, bad}
@@ -70,6 +76,7 @@ function scheduleRedraw() {
     if (!MC._ready) return;
     try { if (MC.onScreen('s-edit')) MC.render(); else MC.refreshPreviews(); } catch (e) { console.warn(e); }
     refreshLists();
+    notify(redrawFns);
   }, 40);
 }
 
@@ -177,6 +184,24 @@ function fontOf(id) { const F = fonts(); return F.find(t => t.id === id) || F.fi
 function layoutOf(cfg) { try { return MC.getLayout(cfg.layout, cfg); } catch (e) { return MC.getLayout(cfg.layout); } }
 function isOut(ctx) { const o = MC.$ && MC.$('#out'); return !!(o && ctx && ctx.canvas === o); }
 function makeOpen() { const t = MC.$ && MC.$('#s-edit .tab[data-t="make"]'); return !!(t && t.classList && t.classList.contains('on')); }
+
+/* ---------------- edit targets ---------------- */
+const LIVE = {
+  live:true,
+  get cfg() { return MC.state.cfg; },
+  get sel() { return selTxt; }, set sel(v) { selTxt = v || ''; },
+  render() { MC.render(); }, soon() { renderSoon(); }, mark() { MC.markAll(); },
+  sync(part) { const f = {logo:syncLogoUI, overlay:syncOverlayUI, fx:syncFxUI, slot:syncSlotUI, text:syncTextUI, pin:syncPinUI}[part]; if (f) { if (built) f(); } else syncAll(); },
+  lists() { refreshLists(); }
+};
+const nop = () => {};
+// Any object with a cfg works as a target; missing callbacks do nothing.
+function tgt(T) {
+  if (!T || T === LIVE || !T.cfg || typeof T.cfg !== 'object') return LIVE;
+  if (!T._ok) for (const k of ['render', 'soon', 'mark', 'sync', 'lists']) if (typeof T[k] !== 'function') T[k] = k === 'soon' ? (T.render || nop) : nop;
+  T._ok = true;
+  return T;
+}
 
 /* ---------------- logo drawing ---------------- */
 function spaced(t) { return /^[\x20-\x7e]+$/.test(t) && !/[a-z]/.test(t) && !t.includes('  ') ? t.split(' ').map(w => w.split('').join(' ')).join('   ') : t; }
@@ -477,7 +502,7 @@ function loadFrames() {
   catch (e) { return []; }
 }
 function storeFrames(a) {
-  try { localStorage.setItem(KEY, JSON.stringify(a)); return true; }
+  try { localStorage.setItem(KEY, JSON.stringify(a)); notify(changeFns); return true; }
   catch (e) {
     MC.toast(isQuota(e) ? '저장 공간이 부족해요. 안 쓰는 프레임을 지운 뒤 다시 해 주세요.' : '저장하지 못했어요.');
     return false;
@@ -498,6 +523,8 @@ function addFrame(fr) {
 }
 function snapshotCfg() {
   const c = clone(MC.state.cfg);
+  // keep the music mood of the frame it was made from (the preset id is dropped on save; see MC.music in index.html)
+  if (!c.mood && MC.music && MC.music.moodOf) { try { c.mood = MC.music.moodOf(c); } catch (e) { /* ignore */ } }
   let note = '';
   if (c.bg === 'image') { c.bg = 'custom'; note = '배경 사진은 저장되지 않아서 단색 배경으로 저장했어요.'; }
   return {cfg:sanitizeCfg(c), note};
@@ -505,7 +532,7 @@ function snapshotCfg() {
 // signature to mark the saved frame that matches the current design (layout/preset ignored)
 function sig(cfg) {
   if (!cfg) return '';
-  const c = {...cfg}; delete c.layout; delete c.preset; delete c._stDark;
+  const c = {...cfg}; delete c.layout; delete c.preset; delete c._stDark; delete c.mood;
   if (c.logo) c.logo = {...c.logo, src:c.logo.src.length + ':' + c.logo.src.slice(-48)};
   if (c.bg === 'image') c.bg = 'custom';
   if (c.bgFx) { c.bgFx = {...c.bgFx}; delete c.bgFx.on; if (c.bg !== 'studio') delete c.bgFx; }
@@ -513,7 +540,9 @@ function sig(cfg) {
 }
 
 /* ---------------- apply ---------------- */
-async function applyFrame(fr) {
+// opts.quiet: no toast (js/frametab.js re-applies a frame that is in use after saving it).
+async function applyFrame(fr, opts) {
+  opts = opts || {};
   const st = MC.state;
   const cfg = clone(fr.cfg);
   if (cfg.logo || cfg.overlay) {
@@ -522,7 +551,7 @@ async function applyFrame(fr) {
   }
   const scr = curScreen(), layout = st.cfg.layout;
   if (cfg.edition !== st.edition) {
-    if (scr === 's-edit' && st.stickers.length && !window.confirm('이 프레임은 다른 에디션이라 붙인 스티커가 사라져요. 적용할까요?')) return;
+    if (scr === 's-edit' && st.stickers.length && !window.confirm('이 프레임은 다른 에디션이라 붙인 스티커가 사라져요. 적용할까요?')) return false;
     MC.setEdition(cfg.edition);        // this shows s-intro; we go back below
   }
   st.cfg = {...cfg, layout, preset:''};
@@ -534,7 +563,8 @@ async function applyFrame(fr) {
   syncAll();
   let msg = `"${fr.name}" 프레임을 적용했어요`;
   if (cfg.overlay && !cfg.overlay[layout] && LAYOUTS.some(l => cfg.overlay[l])) msg += ` (프레임 그림은 ${LAYOUTS.filter(l => cfg.overlay[l]).map(l => LAY_NAME[l]).join('·')} 모양에만 있어요)`;
-  MC.toast(msg);
+  if (!opts.quiet) MC.toast(msg);
+  return true;
 }
 
 /* ---------------- image reading ---------------- */
@@ -605,15 +635,20 @@ function slotClearShare(im, L) {
     return n ? clear / n : 1;
   } catch (e) { return 1; }   // tainted or unsupported: don't guess
 }
-async function onOverlayFile(e) {
-  const f = e.target.files && e.target.files[0];
-  e.target.value = '';
+async function onOverlayFile(e, T) {
+  const f = e && e.target && e.target.files && e.target.files[0];
+  if (e && e.target) e.target.value = '';
+  if (!f) return;
+  return overlayFromFile(f, T);
+}
+async function overlayFromFile(f, T) {
+  T = tgt(T);
   if (!f) return;
   if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { MC.toast('PNG, JPG, WEBP 파일만 쓸 수 있어요'); return; }
   if (f.size > 30 * 1024 * 1024) { MC.toast('파일이 너무 커요 (30MB까지)'); return; }
   if (!(await MC.requirePro('studio'))) return;
   pro = true;
-  const c = MC.state.cfg, lay = c.layout, L = layoutOf(c);
+  const c = T.cfg, lay = c.layout, L = layoutOf(c);
   let im, url, data, share = 1;
   try { ({im, url} = await readImage(f)); } catch (err) { MC.toast('이미지를 읽지 못했어요'); return; }
   try {
@@ -634,37 +669,40 @@ async function onOverlayFile(e) {
     if (HAS_LAYER) { c.overlay.pos = 'under'; msg = '사진 칸이 투명하지 않아서 그림을 사진 아래에 깔았어요'; }
     else msg = '사진 칸이 투명하지 않아서 사진이 가려져요. 사진 칸을 투명하게 비운 PNG를 올려 주세요';
   }
-  MC.render(); syncAll(); refreshLists();
+  T.render(); T.sync(); T.lists();
   if (old && old !== id) dropImages([old]);
   MC.toast(msg);
   return id;
 }
-function removeOverlay() {
-  const c = MC.state.cfg, ov = c.overlay;
+function removeOverlay(T) {
+  T = tgt(T);
+  const c = T.cfg, ov = c.overlay;
   if (!ov || !ov[c.layout]) return;
   const old = ov[c.layout], next = {...ov};
   delete next[c.layout];
   if (LAYOUTS.some(l => next[l])) c.overlay = next; else delete c.overlay;
-  MC.render(); syncAll(); refreshLists();
+  T.render(); T.sync(); T.lists();
   dropImages([old]);
   MC.toast('프레임 그림을 뺐어요');
 }
-function setOverlayPos(p) {
-  const c = MC.state.cfg;
+function setOverlayPos(p, T) {
+  T = tgt(T);
+  const c = T.cfg;
   if (!c.overlay) c.overlay = {pos:'over'};
   c.overlay.pos = p === 'under' && HAS_LAYER ? 'under' : 'over';
-  if (!LAYOUTS.some(l => c.overlay[l])) { syncAll(); return; }
-  MC.render(); syncAll();
+  if (!LAYOUTS.some(l => c.overlay[l])) { T.sync(); return; }
+  T.render(); T.sync();
 }
-function plainFrame() {
-  const c = MC.state.cfg;
+function plainFrame(T) {
+  T = tgt(T);
+  const c = T.cfg;
   Object.assign(c, {top:[], corner:'none', bottom:'none', titleText:'', message:'', dateOn:false, brandOn:false, preset:''});
-  MC.markAll(); MC.render(); syncAll();
-  MC.toast('기본 장식과 글자를 껐어요. 장식·글자 탭에서 다시 켤 수 있어요');
+  T.mark(); T.render(); T.sync();
+  MC.toast(T.live ? '기본 장식과 글자를 껐어요. 장식·글자 탭에서 다시 켤 수 있어요' : '기본 장식과 글자를 껐어요');
 }
 // Guide PNG at the export size: transparent photo windows (dashed, numbered), footer area marked.
-function makeTemplate(lay) {
-  const cfg = {...MC.state.cfg, layout:lay}, L = layoutOf(cfg), S = EXPORT_SCALE, k = L.k;
+function makeTemplate(lay, base) {
+  const cfg = {...(base || MC.state.cfg), layout:lay}, L = layoutOf(cfg), S = EXPORT_SCALE, k = L.k;
   const c = document.createElement('canvas');
   c.width = Math.round(L.W * S); c.height = Math.round(L.H * S);
   const x = c.getContext('2d');
@@ -691,8 +729,9 @@ function makeTemplate(lay) {
   x.fillText(`Moment Cut ${LAY_NAME[lay]} 프레임 · ${c.width}×${c.height}px · PNG로 저장해 올려 주세요`, L.W / 2, f.y + f.h * 0.72);
   return c;
 }
-function downloadTemplate() {
-  const lay = MC.state.cfg.layout, c = makeTemplate(lay);
+function downloadTemplate(T) {
+  T = tgt(T);
+  const lay = T.cfg.layout, c = makeTemplate(lay, T.cfg);
   const name = `momentcut-template-${lay}-${c.width}x${c.height}.png`;
   try { c.toBlob(b => { if (b) { MC.download(b, name); MC.toast(`${LAY_NAME[lay]} 템플릿을 받았어요`); } else MC.toast('템플릿을 만들지 못했어요'); }, 'image/png'); }
   catch (e) { MC.toast('템플릿을 만들지 못했어요'); }
@@ -738,6 +777,9 @@ const CSS = `
 .st-txtlist button{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-txted{border-top:1px dashed ${V('border', 'var(--line)')};margin-top:10px;padding-top:6px}
 .st-code{width:100%;min-height:62px;box-sizing:border-box;font:12px/1.4 ui-monospace,Menlo,monospace;color:${V('text', 'var(--text)')};background:${V('surface', 'rgba(0,0,0,.2)')};border:1px solid ${V('border', 'var(--line)')};border-radius:10px;padding:8px;resize:vertical;word-break:break-all}
+.st-ftlink{display:flex;flex-direction:column;gap:4px;margin:0 0 12px}
+.st-ftlink button{align-self:flex-start}
+body.mc-framegen .st-ftlink{display:none}
 #stPreMine[hidden],#stLogoOpts[hidden],.st-txted[hidden],[data-st-hide][hidden]{display:none}
 #stPreMine .tiles button{position:relative}
 #stPreMine .st-badge{position:absolute;top:4px;right:4px;font-size:10px;background:${V('accent', 'var(--gold)')};color:#2a1d00;border-radius:5px;padding:0 4px}
@@ -783,16 +825,16 @@ function setVal(id, v) { const e = MC.$('#' + id); if (e) e.value = String(v); c
 function buildMakeTab(body) {
   // 1. 프레임 그림
   const ovFile = h('input', {type:'file', accept:'image/png,image/webp,image/jpeg', id:'stOvFile', 'aria-label':'프레임 그림 고르기'});
-  ovFile.onchange = onOverlayFile;
-  const ovPos = chipRow('stOvPos', [{id:'over', name:'사진 위에'}, {id:'under', name:'사진 아래에'}], setOverlayPos);
+  ovFile.onchange = e => onOverlayFile(e);
+  const ovPos = chipRow('stOvPos', [{id:'over', name:'사진 위에'}, {id:'under', name:'사진 아래에'}], p => setOverlayPos(p));
   const secOv = det('프레임 그림 올리기', 'stDetOv', true,
     h('div', {class:'st-btns'},
-      h('button', {class:'secondary st-sm', id:'stTpl', text:'템플릿 받기', onclick:downloadTemplate}),
+      h('button', {class:'secondary st-sm', id:'stTpl', text:'템플릿 받기', onclick:() => downloadTemplate()}),
       h('label', {class:'secondary st-sm st-file'}, '그림 고르기', ovFile),
-      h('button', {class:'secondary st-sm', id:'stOvDel', text:'그림 빼기', onclick:removeOverlay})),
+      h('button', {class:'secondary st-sm', id:'stOvDel', text:'그림 빼기', onclick:() => removeOverlay()})),
     h('div', {class:'small', id:'stOvNote'}),
     h('div', {'data-st-hide':'', id:'stOvPosWrap', hidden:!HAS_LAYER}, h('div', {class:'st-sub', text:'그림 위치'}), ovPos),
-    h('div', {class:'st-btns', style:'margin-top:10px'}, h('button', {class:'secondary st-sm', text:'기본 장식·글자 끄기', onclick:plainFrame})),
+    h('div', {class:'st-btns', style:'margin-top:10px'}, h('button', {class:'secondary st-sm', text:'기본 장식·글자 끄기', onclick:() => plainFrame()})),
     h('div', {class:'small', text:'템플릿을 받아 사진 칸을 투명하게 비운 PNG를 만들어 올려 주세요. 모양(세로·가로·사각형)마다 따로 넣을 수 있어요.'}));
 
   // 2. 색 직접 고르기
@@ -817,7 +859,7 @@ function buildMakeTab(body) {
     range('stSlBW', '사진 선', 0, 12, 1, v => setSlotBorder({w:v})),
     h('div', {class:'st-colors'}, color('stSlBC', '선 색', v => setSlotBorder({c:v}))),
     range('stSlS', '그림자', 0, 100, 5, v => setSlot('slotShadow', v / 100)),
-    h('div', {class:'st-btns', style:'margin-top:10px'}, h('button', {class:'secondary st-sm', text:'처음대로', onclick:resetSlots})),
+    h('div', {class:'st-btns', style:'margin-top:10px'}, h('button', {class:'secondary st-sm', text:'처음대로', onclick:() => resetSlots()})),
     h('div', {class:'small', text:'간격과 여백을 바꾸면 사진 크기가 맞춰 바뀌어요. 프레임 그림을 쓴다면 템플릿을 다시 받아 주세요.'}));
   secSlot.hidden = !HAS_SLOTS;
 
@@ -827,7 +869,7 @@ function buildMakeTab(body) {
   txIn.oninput = () => setTxt({t:txIn.value}, true);
   const secTx = det('글자 더 넣기', 'stDetTx', false,
     h('div', {class:'st-txtlist', id:'stTxList'}),
-    h('div', {class:'st-btns'}, h('button', {class:'secondary st-sm', id:'stTxAdd', text:'+ 글자 추가', onclick:addText})),
+    h('div', {class:'st-btns'}, h('button', {class:'secondary st-sm', id:'stTxAdd', text:'+ 글자 추가', onclick:() => addText()})),
     h('div', {class:'st-txted', id:'stTxEd', hidden:true},
       txIn,
       h('div', {class:'st-sub', text:'글꼴'}), fontChips,
@@ -838,8 +880,8 @@ function buildMakeTab(body) {
       range('stTxY', '세로 위치', 0, 100, 1, v => setTxt({y:v / 100})),
       range('stTxR', '기울기', -90, 90, 1, v => setTxt({r:v})),
       h('div', {class:'st-btns', style:'margin-top:10px'},
-        h('button', {class:'secondary st-sm', text:'복제', onclick:dupText}),
-        h('button', {class:'secondary st-sm', text:'이 글자 지우기', onclick:delText}))),
+        h('button', {class:'secondary st-sm', text:'복제', onclick:() => dupText()}),
+        h('button', {class:'secondary st-sm', text:'이 글자 지우기', onclick:() => delText()}))),
     h('div', {class:'small', text:'미리보기에서 글자를 끌어서 옮길 수도 있어요. 최대 5개까지 넣을 수 있어요.'}));
 
   // 5. 프레임 스티커
@@ -852,13 +894,13 @@ function buildMakeTab(body) {
     h('div', {class:'small', text:'고정한 스티커는 프레임에 함께 저장되고, 새로 찍을 때도 그대로 붙어 있어요.'}));
 
   // 6. 로고
-  const posChips = chipRow('stPosChips', POS, setPos);
+  const posChips = chipRow('stPosChips', POS, p => setPos(p));
   const logoFile = h('input', {type:'file', accept:'image/png,image/jpeg', id:'stLogoFile', 'aria-label':'로고 파일 고르기'});
-  logoFile.onchange = onLogoFile;
+  logoFile.onchange = e => onLogoFile(e);
   const secLogo = det('로고 넣기', 'stDetLogo', false,
     h('div', {class:'st-btns'},
       h('label', {class:'secondary st-sm st-file'}, '로고 파일 고르기', logoFile),
-      h('button', {class:'secondary st-sm', id:'stLogoDel', text:'로고 빼기', onclick:removeLogo})),
+      h('button', {class:'secondary st-sm', id:'stLogoDel', text:'로고 빼기', onclick:() => removeLogo()})),
     h('div', {class:'small', text:'PNG나 JPG를 올려 주세요. 배경이 투명한 PNG가 가장 깔끔해요.'}),
     h('div', {id:'stLogoOpts', hidden:true},
       h('div', {class:'st-sub', text:'로고 위치'}), posChips,
@@ -866,7 +908,9 @@ function buildMakeTab(body) {
       range('stOpac', '투명도', 20, 100, 5, v => setLogo({opacity:v / 100})),
       h('div', {class:'small', id:'stPosNote'})));
 
-  body.appendChild(h('div', {class:'tab', 'data-t':'make'}, h('section', null, secOv, secFx, secSlot, secTx, secPin, secLogo)));
+  body.appendChild(h('div', {class:'tab', 'data-t':'make'}, h('section', null,
+    ftLink('stFtMake', '프레임 탭에서 크게 만들기', '샘플 사진으로 넓게 보며 만들고 내 프레임에 저장해요.', () => openFrameTab('new')),
+    secOv, secFx, secSlot, secTx, secPin, secLogo)));
 }
 
 function buildMineTab(body) {
@@ -876,6 +920,7 @@ function buildMineTab(body) {
   impFile.onchange = onImportFile;
   const code = h('textarea', {class:'st-code', id:'stCode', rows:'3', placeholder:'받은 공유 코드를 여기에 붙여 넣어 주세요', spellcheck:'false', autocomplete:'off'});
   body.appendChild(h('div', {class:'tab', 'data-t':'mine'},
+    ftLink('stFtMine', '프레임 탭에서 내 프레임 고치기', '저장한 프레임을 크게 보며 고치고 관리해요.', () => openFrameTab()),
     h('section', null,
       h('h3', {text:'내 프레임으로 저장'}),
       h('div', {class:'st-save'}, nameIn, h('button', {class:'primary green', id:'stSave', text:'저장', onclick:saveCurrent})),
@@ -897,6 +942,20 @@ function buildMineTab(body) {
       h('div', {class:'small', text:'짧은 글자 코드로 프레임을 보내요. 그림과 로고는 코드에 들어가지 않아요.'}))));
 }
 
+// Shortcut from the post-shoot editor to the frame studio (js/frametab.js), hidden until it exists.
+function ftLink(id, label, sub, onclick) {
+  return h('div', {class:'st-ftlink', id, 'data-st-hide':'', hidden:true},
+    h('button', {class:'secondary st-sm', type:'button', onclick}, label + ' →'), h('div', {class:'small', text:sub}));
+}
+function openFrameTab(what) {
+  const F = MC.frameTab;
+  if (!F || typeof F.open !== 'function') return;
+  if (what === 'new') F.open('new'); else F.open();
+}
+function syncFtLinks() {
+  const on = !!(MC.frameTab && typeof MC.frameTab.open === 'function');
+  ['#stFtMake', '#stFtMine'].forEach(sel => { const e = MC.$(sel); if (e) e.hidden = !on; });
+}
 function buildEditorTabs() {
   const tabs = MC.$('#tabs'), body = MC.$('#s-edit .tabbody');
   if (!tabs || !body) return;
@@ -1016,7 +1075,7 @@ function syncSlotUI() {
   setVal('stSlS', Math.round((Number.isFinite(c.slotShadow) ? c.slotShadow : 0) * 100));
   const sum = MC.$('#stDetSlotSum'); if (sum) sum.textContent = SLOT_KEYS.some(k => c[k] != null) ? '바꿈' : '';
 }
-function curTxt() { const a = MC.state.cfg.texts; return Array.isArray(a) ? a.find(t => t.id === selTxt) || null : null; }
+function curTxt() { return curTxtOf(LIVE); }
 function syncTextUI() {
   const arr = Array.isArray(MC.state.cfg.texts) ? MC.state.cfg.texts : [];
   if (selTxt && !arr.some(t => t.id === selTxt)) selTxt = '';
@@ -1049,59 +1108,75 @@ function syncPinUI() {
 /* ---------------- edits ---------------- */
 let renderT = null;
 function renderSoon() { if (renderT) return; renderT = setTimeout(() => { renderT = null; MC.render(); }, 30); }
-function setFx(patch) {
-  const c = MC.state.cfg, was = c.bg === 'studio';
+function setFx(patch, T) {
+  T = tgt(T);
+  const c = T.cfg, was = c.bg === 'studio';
   c.bgFx = {...fxOf(c), ...patch, on:true};
   for (const k of ['c1', 'c2']) c.bgFx[k] = hexOr(c.bgFx[k], DEF_FX[k]);
   c.bg = 'studio'; c.preset = '';
   autoTextColors(c, !was);
-  MC.markAll(); renderSoon(); syncFxUI();
+  T.mark(); T.soon(); T.sync('fx');
 }
-function setCore(k, v) {
+function setCore(k, v, T) {
+  T = tgt(T);
   if (!HEX.test(v)) return;
-  MC.state.cfg[k] = v; MC.state.cfg.preset = '';
-  MC.markAll(); renderSoon();
+  T.cfg[k] = v; T.cfg.preset = '';
+  T.mark(); T.soon();
 }
-function setSlot(k, v) { if (!HAS_SLOTS) return; MC.state.cfg[k] = v; renderSoon(); const s = MC.$('#stDetSlotSum'); if (s) s.textContent = '바꿈'; }
-function setSlotBorder(p) {
+function setSlot(k, v, T) {
+  T = tgt(T);
+  if (!HAS_SLOTS || !SLOT_KEYS.includes(k)) return;
+  T.cfg[k] = v; T.soon();
+  if (T.live) { const s = MC.$('#stDetSlotSum'); if (s) s.textContent = '바꿈'; } else T.sync('slot');
+}
+function setSlotBorder(p, T) {
+  T = tgt(T);
   if (!HAS_SLOTS) return;
-  const c = MC.state.cfg, cur = c.slotBorder || {w:0, c:'#ffffff'};
+  const c = T.cfg, cur = c.slotBorder || {w:0, c:'#ffffff'};
   const nb = {w:p.w != null ? p.w : (cur.w || 2), c:hexOr(p.c, cur.c)};
   if (nb.w > 0) c.slotBorder = nb; else delete c.slotBorder;
-  renderSoon(); syncSlotUI();
+  T.soon(); T.sync('slot');
 }
-function resetSlots() { const c = MC.state.cfg; SLOT_KEYS.forEach(k => delete c[k]); MC.render(); syncSlotUI(); MC.toast('사진 칸을 처음대로 되돌렸어요'); }
-function addText() {
-  const c = MC.state.cfg, arr = Array.isArray(c.texts) ? c.texts : (c.texts = []);
+function resetSlots(T) { T = tgt(T); const c = T.cfg; SLOT_KEYS.forEach(k => delete c[k]); T.render(); T.sync('slot'); MC.toast('사진 칸을 처음대로 되돌렸어요'); }
+function curTxtOf(T, id) { const a = T.cfg.texts, want = id || T.sel; return Array.isArray(a) ? a.find(t => t.id === want) || null : null; }
+function addText(T, init) {
+  T = tgt(T);
+  const c = T.cfg, arr = Array.isArray(c.texts) ? c.texts : (c.texts = []);
   if (arr.length >= MAX_TEXTS) { MC.toast(`글자는 ${MAX_TEXTS}개까지 넣을 수 있어요`); return; }
-  const t = sanitizeText({t:'여기에 글자', font:'jua', size:26, c:hexOr(c.titleColor, '#ffffff'), o:'#000000', ow:0, x:0.5, y:0.45 + 0.05 * arr.length, r:0});
-  arr.push(t); selTxt = t.id;
-  MC.render(); syncTextUI();
-  const inp = MC.$('#stTxIn'); if (inp && inp.focus) { try { inp.focus(); if (inp.select) inp.select(); } catch (e) {} }
+  const t = sanitizeText({t:'여기에 글자', font:'jua', size:26, c:hexOr(c.titleColor, '#ffffff'), o:'#000000', ow:0, x:0.5, y:0.45 + 0.05 * arr.length, r:0, ...(init || {})});
+  arr.push(t); T.sel = t.id;
+  T.render(); T.sync('text');
+  if (T.live) { const inp = MC.$('#stTxIn'); if (inp && inp.focus) { try { inp.focus(); if (inp.select) inp.select(); } catch (e) {} } }
   return t;
 }
-function setTxt(patch, keepInput) {
-  const t = curTxt();
+function setTxt(patch, keepInput, T, id) {
+  T = tgt(T);
+  const t = curTxtOf(T, id);
   if (!t) return;
   for (const k in patch) if (patch[k] !== undefined) t[k] = patch[k];
   Object.assign(t, sanitizeText(t), {id:t.id});
-  renderSoon();
+  T.soon();
+  if (!T.live) { if (!keepInput) T.sync('text'); return t; }
   if (!keepInput) syncTextUI();
   else { const b = MC.$$('#stTxList button').find(x => x.getAttribute && x.getAttribute('aria-pressed') === 'true'); if (b) b.textContent = '✓ ' + (t.t.trim() || '글자'); }
+  return t;
 }
-function dupText() {
-  const c = MC.state.cfg, t = curTxt();
+function dupText(T, id) {
+  T = tgt(T);
+  const c = T.cfg, t = curTxtOf(T, id);
   if (!t) return;
   if (c.texts.length >= MAX_TEXTS) { MC.toast(`글자는 ${MAX_TEXTS}개까지 넣을 수 있어요`); return; }
   const n = {...t, id:sid(), x:Math.min(1, t.x + 0.04), y:Math.min(1, t.y + 0.03)};
-  c.texts.push(n); selTxt = n.id; MC.render(); syncTextUI();
+  c.texts.push(n); T.sel = n.id; T.render(); T.sync('text');
+  return n;
 }
-function delText() {
-  const c = MC.state.cfg;
+function delText(T, id) {
+  T = tgt(T);
+  const c = T.cfg, want = id || T.sel;
   if (!Array.isArray(c.texts)) return;
-  c.texts = c.texts.filter(t => t.id !== selTxt);
+  c.texts = c.texts.filter(t => t.id !== want);
   if (!c.texts.length) delete c.texts;
-  selTxt = ''; MC.render(); syncTextUI();
+  T.sel = ''; T.render(); T.sync('text');
 }
 function pinStickers() {
   const st = MC.state, c = st.cfg, L = layoutOf(c);
@@ -1141,28 +1216,36 @@ function clearPins() {
 }
 
 /* ---------------- logo edits ---------------- */
-function setLogo(patch) {
-  const lg = MC.state.cfg.logo;
+function setLogo(patch, T) {
+  T = tgt(T);
+  const lg = T.cfg.logo;
   if (!lg) return;
   Object.assign(lg, patch);
-  renderSoon();
+  T.soon();
 }
-function setPos(p) {
-  const c = MC.state.cfg;
-  if (!c.logo) return;
+function setPos(p, T) {
+  T = tgt(T);
+  const c = T.cfg;
+  if (!c.logo || !POS_IDS.includes(p)) return;
   c.logo.pos = p;
   if (p === 'bc' && c.brandOn) { c.brandOn = false; MC.toast('로고가 맨 아래 작은 글씨 자리에 들어가서 작은 글씨는 껐어요'); }
-  MC.markAll(); MC.render(); syncLogoUI();
+  T.mark(); T.render(); T.sync('logo');
 }
-function removeLogo() {
-  if (!MC.state.cfg.logo) return;
-  delete MC.state.cfg.logo;
-  MC.render(); syncLogoUI(); refreshLists();
+function removeLogo(T) {
+  T = tgt(T);
+  if (!T.cfg.logo) return;
+  delete T.cfg.logo;
+  T.render(); T.sync('logo'); T.lists();
   MC.toast('로고를 뺐어요');
 }
-async function onLogoFile(e) {
-  const f = e.target.files && e.target.files[0];
-  e.target.value = '';
+async function onLogoFile(e, T) {
+  const f = e && e.target && e.target.files && e.target.files[0];
+  if (e && e.target) e.target.value = '';
+  if (!f) return;
+  return logoFromFile(f, T);
+}
+async function logoFromFile(f, T) {
+  T = tgt(T);
   if (!f) return;
   if (!/^image\/(png|jpeg)$/.test(f.type)) { MC.toast('PNG나 JPG 파일만 쓸 수 있어요'); return; }
   if (f.size > 20 * 1024 * 1024) { MC.toast('파일이 너무 커요 (20MB까지)'); return; }
@@ -1170,10 +1253,11 @@ async function onLogoFile(e) {
   pro = true;
   let src;
   try { src = await resizeLogo(f); } catch (err) { MC.toast('이미지를 읽지 못했어요'); return; }
-  const prev = MC.state.cfg.logo;
-  MC.state.cfg.logo = {src, pos:prev ? prev.pos : 'br', size:prev ? prev.size : 0.7, opacity:prev ? prev.opacity : 1};
-  MC.render(); syncLogoUI();
+  const prev = T.cfg.logo;
+  T.cfg.logo = {src, pos:prev ? prev.pos : 'br', size:prev ? prev.size : 0.7, opacity:prev ? prev.opacity : 1};
+  T.render(); T.sync('logo');
   MC.toast('로고를 넣었어요');
+  return src;
 }
 
 /* ---------------- save / rename / delete / file ---------------- */
@@ -1189,22 +1273,71 @@ function saveCurrent() {
     MC.toast(note || `"${name}" 프레임을 저장했어요`);
   }
 }
-function renameFrame(id) {
+// name given → no prompt (js/frametab.js asks in its own dialog). Returns the new name, or false.
+function renameFrame(id, newName) {
   const list = loadFrames(), fr = list.find(x => x.id === id);
-  if (!fr) return;
-  const n = window.prompt('새 이름을 적어 주세요', fr.name);
-  if (n == null) return;
+  if (!fr) return false;
+  const n = typeof newName === 'string' ? newName : window.prompt('새 이름을 적어 주세요', fr.name);
+  if (n == null) return false;
   const name = n.trim().slice(0, 30);
-  if (!name) { MC.toast('이름을 적어 주세요'); return; }
+  if (!name) { MC.toast('이름을 적어 주세요'); return false; }
   fr.name = name;
-  if (storeFrames(list)) { refreshLists(); MC.toast('이름을 바꿨어요'); }
+  if (storeFrames(list)) { refreshLists(); MC.toast('이름을 바꿨어요'); return name; }
+  return false;
 }
-function deleteFrame(id) {
+// opts.ask === false: the caller already confirmed.
+function deleteFrame(id, opts) {
   const list = loadFrames(), i = list.findIndex(x => x.id === id);
-  if (i < 0) return;
-  if (!window.confirm(`"${list[i].name}" 프레임을 지울까요?`)) return;
+  if (i < 0) return false;
+  if (!(opts && opts.ask === false) && !window.confirm(`"${list[i].name}" 프레임을 지울까요?`)) return false;
   const [gone] = list.splice(i, 1);
-  if (storeFrames(list)) { refreshLists(); dropImages(overlayIds(gone.cfg)); MC.toast('지웠어요'); }
+  if (storeFrames(list)) { refreshLists(); dropImages(overlayIds(gone.cfg)); MC.toast('지웠어요'); return true; }
+  return false;
+}
+function getFrame(id) { return loadFrames().find(x => x.id === id) || null; }
+// Overwrite a saved frame (cfg and/or name); frame pictures the old version used and the new one doesn't are cleaned up.
+function updateFrame(id, patch) {
+  const list = loadFrames(), i = list.findIndex(x => x.id === id);
+  if (i < 0 || !patch) return null;
+  const old = list[i], next = sanitizeFrame({id, name:patch.name != null ? patch.name : old.name, at:Date.now(), cfg:patch.cfg || old.cfg});
+  if (!next) return null;
+  list[i] = next;
+  if (!storeFrames(list)) return null;
+  const keep = new Set(overlayIds(next.cfg));
+  dropImages(overlayIds(old.cfg).filter(x => !keep.has(x)));
+  refreshLists();
+  return next;
+}
+// Copy with a new id, right after the original. Frame pictures are shared (an image stays while any frame uses it).
+function duplicateFrame(id) {
+  const fr = getFrame(id);
+  if (!fr) return null;
+  const list = loadFrames();
+  if (list.length >= MAX) { MC.toast(`내 프레임은 ${MAX}개까지 저장돼요. 안 쓰는 프레임을 지운 뒤 다시 해 주세요.`); return null; }
+  const base = fr.name.replace(/ \(\d+\)$/, '').slice(0, 25);
+  let n = 2;
+  while (list.some(x => x.name === `${base} (${n})`)) n++;
+  const copy = {id:uid(), name:`${base} (${n})`, at:Date.now(), cfg:clone(fr.cfg)};
+  list.splice(list.findIndex(x => x.id === id) + 1, 0, copy);
+  if (!storeFrames(list)) return null;
+  refreshLists();
+  MC.toast('복제했어요');
+  return copy;
+}
+// Draw a frame on any canvas (default: the core's sample photos). opts {scale, images, layout}.
+function renderPreview(canvas, cfg, opts) {
+  opts = opts || {};
+  const c = {...cfg, preset:''};
+  if (opts.layout && LAYOUTS.includes(opts.layout)) c.layout = opts.layout;
+  if (!LAYOUTS.includes(c.layout)) c.layout = 'strip';
+  try { MC.compose(canvas, c, opts.images || [], {scale:opts.scale || 0.2}); } catch (e) { console.warn(e); }
+  return canvas;
+}
+async function importShareCode(code) {
+  const r = await readShareCode(code);
+  if (r === 'nozip') { MC.toast('이 브라우저에서는 이 코드를 열 수 없어요. 파일로 받아 주세요'); return false; }
+  if (!r) { MC.toast('올바른 공유 코드가 아니에요'); return false; }
+  return importRaw({name:r.name, cfg:r.cfg}, 'code');
 }
 function fileName(name) {
   const n = String(name || 'frame').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '').replace(/\s+/g, '_').slice(0, 40) || 'frame';
@@ -1300,12 +1433,12 @@ async function pipe(bytes, Stream, kind) {
   return new Uint8Array(await r.arrayBuffer());
 }
 const canZip = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function' && typeof Response === 'function' && typeof Blob === 'function';
-async function makeShareCode() {
-  const {cfg} = snapshotCfg();
+async function makeShareCode(fromCfg, fromName) {
+  const cfg = fromCfg ? sanitizeCfg(clone(fromCfg)) : snapshotCfg().cfg;
   if (!cfg) return '';
   delete cfg.logo; delete cfg.overlay;
-  const inp = MC.$('#stName');
-  const name = ((inp && inp.value || '').trim() || String(cfg.titleText || '').trim() || '공유 프레임').slice(0, 30);
+  const inp = fromCfg ? null : MC.$('#stName');
+  const name = (String(fromName || '').trim() || (inp && inp.value || '').trim() || String(cfg.titleText || '').trim() || '공유 프레임').slice(0, 30);
   const bytes = new TextEncoder().encode(JSON.stringify({n:name, c:cfg}));
   if (canZip()) { try { return 'MC2.' + b64url(await pipe(bytes, CompressionStream, 'deflate-raw')); } catch (e) {} }
   return 'MC1.' + b64url(bytes);
@@ -1323,17 +1456,19 @@ async function readShareCode(code) {
     return {name:typeof o.n === 'string' ? o.n : '', cfg:o.c};
   } catch (e) { return null; }
 }
-async function copyShareCode() {
-  const code = await makeShareCode();
+async function copyShareCode(fr) {
+  fr = fr && fr.cfg ? fr : null;
+  const code = await makeShareCode(fr && fr.cfg, fr && fr.name);
   if (!code) { MC.toast('코드를 만들지 못했어요'); return ''; }
-  const box = MC.$('#stCode');
+  const box = fr ? null : MC.$('#stCode');
   if (box) box.value = code;
-  const notes = [];
-  if (MC.state.cfg.overlay || MC.state.cfg.logo) notes.push('그림과 로고는 빠져요');
+  const notes = [], src = fr ? fr.cfg : MC.state.cfg;
+  if (src.overlay || src.logo) notes.push('그림과 로고는 빠져요');
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(code); MC.toast(['공유 코드를 복사했어요', ...notes].join(' · ')); return code; }
   } catch (e) {}
   if (box && box.select) { try { box.focus(); box.select(); } catch (e) {} }
+  if (fr) { try { window.prompt('이 코드를 복사해 주세요', code); } catch (e) {} return code; }
   MC.toast('코드를 길게 눌러 복사해 주세요');
   return code;
 }
@@ -1341,10 +1476,7 @@ async function loadShareCode() {
   const box = MC.$('#stCode');
   const code = box ? box.value : '';
   if (!String(code).trim()) { MC.toast('공유 코드를 붙여 넣어 주세요'); return false; }
-  const r = await readShareCode(code);
-  if (r === 'nozip') { MC.toast('이 브라우저에서는 이 코드를 열 수 없어요. 파일로 받아 주세요'); return false; }
-  if (!r) { MC.toast('올바른 공유 코드가 아니에요'); return false; }
-  const fr = await importRaw({name:r.name, cfg:r.cfg}, 'code');
+  const fr = await importShareCode(code);
   if (fr && box) box.value = '';
   return fr;
 }
@@ -1352,8 +1484,8 @@ async function loadShareCode() {
 /* ---------------- drag extra texts on #out (only while 만들기 is open) ---------------- */
 let tdrag = null;
 function ptrOf(e, out) { const r = out.getBoundingClientRect(); return {x:(e.clientX - r.left) / r.width, y:(e.clientY - r.top) / r.height}; }
-function hitText(p) {
-  const c = MC.state.cfg, arr = Array.isArray(c.texts) ? c.texts : [], L = layoutOf(c);
+function hitText(p, cfg) {
+  const c = cfg || MC.state.cfg, arr = Array.isArray(c.texts) ? c.texts : [], L = layoutOf(c);
   for (let i = arr.length - 1; i >= 0; i--) {
     const t = arr[i];
     if (!t.t || !t.t.trim()) continue;
@@ -1425,7 +1557,7 @@ function guardBgTiles() {
 MC.hooks.onShow.push(id => {
   if (id === 's-frame' || id === 's-edit') checkPro().then(() => { refreshLists(); syncAll(); });
 });
-MC.hooks.onEditor.push(() => { syncAll(); refreshLists(); });
+MC.hooks.onEditor.push(() => { syncAll(); refreshLists(); syncFtLinks(); });
 
 MC.onReady(() => {
   installBg();
@@ -1440,6 +1572,7 @@ MC.onReady(() => {
   buildEditorTabs();
   buildFrameRow();
   built = true;
+  syncFtLinks();
   guardPresetTiles('#presets');
   guardPresetTiles('#prePresets');
   guardBgTiles();
@@ -1460,6 +1593,15 @@ MC._studio = {sanitizeCfg, sanitizeFrame, logoBox, loadFrames, addFrame, applyFr
   makeShareCode, readShareCode, copyShareCode, loadShareCode, getOverlay, putImage, readImageData, inUse, deleteFrame,
   caps:() => ({layer:HAS_LAYER, slots:HAS_SLOTS}), select:id => { selTxt = id; },
   setPro:v => { pro = v; },
+  // for js/frametab.js (frame studio): edit ops take a target {cfg, render, soon, mark, sync, lists, sel}
+  ops:{overlayFromFile, removeOverlay, setOverlayPos, plainFrame, downloadTemplate, setFx, setCore, setSlot, setSlotBorder, resetSlots,
+    addText, setTxt, dupText, delText, setLogo, setPos, removeLogo, logoFromFile},
+  LIVE, sanitizeText, sanitizePin, fxOf, sig, overlayIds, dropImages, textMetrics, renderPreview, importRaw, importShareCode,
+  getFrame, updateFrame, renameFrame, duplicateFrame, storeFrames, uid,
+  onRedraw:fn => { redrawFns.add(fn); return () => redrawFns.delete(fn); },
+  onChange:fn => { changeFns.add(fn); return () => changeFns.delete(fn); },
+  consts:{MAX, MAX_TEXTS, MAX_PINS, LAYOUTS, LAY_NAME, POS, FX_MODES, DEF_FX, SLOT_KEYS, STUDIO_KEYS, EMOJI_FONT},
+  baseGap:lay => baseGap(lay), syncFtLinks,
   // for js/shell.js (설정 > 데이터): remove every saved frame and its frame pictures, without asking (the caller confirms)
   clearFrames:() => { const list = loadFrames(); if (!storeFrames([])) return false; refreshLists(); dropImages(list.flatMap(fr => overlayIds(fr.cfg))); return list.length; },
   count:() => loadFrames().length};

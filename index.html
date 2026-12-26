@@ -103,14 +103,24 @@
   *{box-sizing:border-box}
   html,body{margin:0;min-height:100%}
   html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  /* Page background ("ambience"): follows the chosen frame and the finished 4-cut (MC.ambience in the core script).
+     The script sets --mc-page-* inline on <body>; without them the edition's own ink and glows show. Registered so they fade. */
+  @property --mc-page-top{syntax:'<color>';inherits:true;initial-value:#131b45}
+  @property --mc-page-bottom{syntax:'<color>';inherits:true;initial-value:#0b1230}
+  @property --mc-page-glow-a{syntax:'<color>';inherits:true;initial-value:transparent}
+  @property --mc-page-glow-b{syntax:'<color>';inherits:true;initial-value:transparent}
+  @property --mc-page-glow-c{syntax:'<color>';inherits:true;initial-value:transparent}
   body{
+    --mc-page-top:var(--mc-ink-2); --mc-page-bottom:var(--mc-ink);
+    --mc-page-glow-a:var(--mc-glow-a); --mc-page-glow-b:var(--mc-glow-b); --mc-page-glow-c:var(--mc-glow-c);
+    transition:--mc-page-top .6s var(--mc-ease),--mc-page-bottom .6s var(--mc-ease),--mc-page-glow-a .6s var(--mc-ease),--mc-page-glow-b .6s var(--mc-ease),--mc-page-glow-c .6s var(--mc-ease),background-color .6s var(--mc-ease);
     font-family:var(--mc-font-ui);font-size:var(--mc-fs-md);line-height:1.5;font-weight:400;
-    color:var(--mc-text);background-color:var(--mc-ink);
+    color:var(--mc-text);background-color:var(--mc-page-bottom);
     background-image:
-      radial-gradient(70% 55% at 8% -6%,var(--mc-glow-a),transparent 70%),
-      radial-gradient(60% 55% at 96% 0%,var(--mc-glow-b),transparent 70%),
-      radial-gradient(80% 50% at 50% 112%,var(--mc-glow-c),transparent 70%),
-      linear-gradient(180deg,var(--mc-ink-2),var(--mc-ink) 75%);
+      radial-gradient(70% 55% at 8% -6%,var(--mc-page-glow-a),transparent 70%),
+      radial-gradient(60% 55% at 96% 0%,var(--mc-page-glow-b),transparent 70%),
+      radial-gradient(80% 50% at 50% 112%,var(--mc-page-glow-c),transparent 70%),
+      linear-gradient(180deg,var(--mc-page-top),var(--mc-page-bottom) 75%);
     background-attachment:fixed;
     min-height:100vh;overflow-x:hidden;
     -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
@@ -916,7 +926,7 @@ const SEOLLAL={2027:[1,7]};
 /* ================= state ================= */
 const DEFAULT_CFG={layout:'strip',preset:'snownight',bg:'snownight',bgColor:'#2a4d7a',top:['moon'],corner:'none',bottom:'snowflakes',
   border:'line',borderColor:'#ffffff',titleText:'Merry Christmas',titleFont:'xmas',titleColor:'#ffffff',textColor:'#cfe0ff',
-  message:'우리의 크리스마스',dateOn:true,dateFmt:'dot',brandOn:true,brandText:'MOMENT CUT',filter:'none',edition:'xmas'};
+  message:'우리의 크리스마스',dateOn:true,dateFmt:'dot',brandOn:true,brandText:'MOMENT CUT',filter:'none',edition:'xmas',mood:''};
 const NY_DEFAULT={...DEFAULT_CFG,v:2,edition:'ny',preset:'hanji',bg:'hanji',top:['clouds'],corner:'pouch',bottom:'pouch',border:'white',borderColor:'#ffffff',
   titleText:'새해 복 많이 받으세요',titleFont:'brush',titleColor:'#b3121f',textColor:'#5a4632',message:nextYear()+' '+ganji(nextYear()),dateFmt:'dot',brandText:'HAPPY NEW YEAR '+nextYear()};
 const VAL_DEFAULT={...DEFAULT_CFG,v:3,edition:'val',preset:'v_blush',bg:'v_blush',top:['v_hearts'],corner:'none',bottom:'v_hearts',border:'white',borderColor:'#ffffff',
@@ -945,7 +955,7 @@ function savePrefs(){try{localStorage.setItem('merrycut:v1',JSON.stringify({time
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),2300)}
-function show(id){$$('.screen').forEach(s=>s.classList.toggle('active',s.id===id));window.scrollTo(0,0);runHooks('onShow',id)}
+function show(id){$$('.screen').forEach(s=>s.classList.toggle('active',s.id===id));window.scrollTo(0,0);amb.screen=id;amb.manual=null;ambSoon(id==='s-edit'?120:0);runHooks('onShow',id)}
 function onScreen(id){return $('#'+id).classList.contains('active')}
 function rr(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 const pad=(n)=>String(n).padStart(2,'0');
@@ -968,6 +978,92 @@ function shade(hex,f){const n=parseInt(hex.slice(1),16);let r=n>>16&255,g=n>>8&2
   return '#'+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1)}
 function isLight(cfg){return LIGHT_BGS.includes(cfg.bg)||(cfg.bg==='custom'&&lum(cfg.bgColor)>0.6)}
 
+/* ================= ambience: the page background follows the frame and the finished 4-cut ================= */
+// Colours come from the frame's background (BGS drawing colours, studio bgFx, own colour) or, in the editor, from the
+// composed #out canvas (downscaled sample → dominant + accent). They are mapped to a dark page gradient and glows that keep
+// UI text readable (--mc-faint ≥ 4.5:1 on the brightest spot, --mc-muted ≥ 4.5:1 and text ≥ 7:1 on hover cards) and set as
+// --mc-page-* on <body> (the CSS fades them over 600 ms; prefers-reduced-motion makes it instant). The falling particles take the accent as a tint.
+const AMB_VARS=['--mc-page-top','--mc-page-bottom','--mc-page-glow-a','--mc-page-glow-b','--mc-page-glow-c'];
+const AMB_TEXT=[247,243,236],AMB_MUTED=[182,189,213],AMB_FAINT=[148,157,185];
+const AMB_SCREEN={'s-frame':'cfg','s-cam':'cfg','s-select':'cfg','s-shootopts':'cfg','s-frametab':'cfg','s-frames':'cfg','s-edit':'out','s-together':'reset',
+  's-edition':'reset','s-intro':'reset','s-library':'reset','s-settings':'reset','s-receive':'reset','s-msg':'reset','s-album':'reset','s-evalbum':'reset','s-eventkit':'reset','s-gallery':'reset'};
+const amb={on:false,key:'',screen:'',manual:null,page:null,tint:null,cur:[255,255,255],k:0,timer:null,srcCache:{},stats:{applied:0,resets:0}};
+const ambRM=()=>{try{return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}catch(e){return false}};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+function hexRgb(h){h=String(h||'').trim();if(/^#[0-9a-f]{3}$/i.test(h))h='#'+h[1]+h[1]+h[2]+h[2]+h[3]+h[3];if(!/^#[0-9a-f]{6}$/i.test(h))return null;const n=parseInt(h.slice(1),16);return [n>>16&255,n>>8&255,n&255]}
+function rgbHex(c){return '#'+c.map(v=>clamp(Math.round(v),0,255).toString(16).padStart(2,'0')).join('')}
+function rgbHsl([r,g,b]){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;let h=0,s=0;
+  if(d>1e-6){s=d/(1-Math.abs(2*l-1));h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return {h,s:clamp(s,0,1),l}}
+function hslRgb(h,s,l){const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2;h=((h%360)+360)%360;
+  const [r,g,b]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];return [(r+m)*255,(g+m)*255,(b+m)*255]}
+function relLum(c){const f=v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f(c[0])+0.7152*f(c[1])+0.0722*f(c[2])}
+function contrast(a,b){const x=relLum(a),y=relLum(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)}
+const over=(base,top,a)=>base.map((v,i)=>v*(1-a)+top[i]*a);
+const chroma=c=>(Math.max(...c)-Math.min(...c))/255;
+const hueDist=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
+// Colours a frame's background draws, from the BGS entry's source (gradient stops/fills in order), cached per id.
+function bgSourceColors(B){if(amb.srcCache[B.id])return amb.srcCache[B.id];let src='';try{src=String(B.draw)}catch(e){}
+  const out=[],seen=new Set();for(const m of src.matchAll(/#[0-9a-f]{6}\b/gi)){const h=m[0].toLowerCase();if(!seen.has(h)){seen.add(h);out.push(hexRgb(h))}}
+  return amb.srcCache[B.id]=out}
+// Dominant = the heaviest candidate; accent = the most colourful one that carries some weight; accent 2 = another hue.
+function pickPalette(cands){cands=cands.filter(x=>x&&x.c&&x.w>0);if(!cands.length)return null;cands.sort((a,b)=>b.w-a.w);
+  const dom=cands[0].c,score=x=>chroma(x.c)*Math.sqrt(Math.min(1,x.w*4))*(0.35+0.65*(1-Math.abs(2*rgbHsl(x.c).l-1)));
+  const byScore=cands.filter(x=>x.w>=0.004).sort((a,b)=>score(b)-score(a));
+  let acc=byScore[0]&&chroma(byScore[0].c)>=0.12?byScore[0].c:dom;const ha=rgbHsl(acc).h;
+  const two=byScore.find(x=>x.c!==acc&&chroma(x.c)>=0.12&&hueDist(rgbHsl(x.c).h,ha)>=30);
+  const acc2=two?two.c:(chroma(dom)>=0.12&&hueDist(rgbHsl(dom).h,ha)>=30?dom:hslRgb(ha+40,Math.max(0.35,rgbHsl(acc).s),0.5));
+  return {dom,acc,acc2}}
+function paletteForCfg(cfg){cfg=cfg||state.cfg||{};const c=[];
+  if(cfg.bg==='studio'&&cfg.bgFx){const f=cfg.bgFx,a=hexRgb(f.c1),b=hexRgb(f.c2);if(a)c.push({c:a,w:1});if(b&&f.mode!=='solid')c.push({c:b,w:0.6});}
+  else if(cfg.bg==='custom'){const a=hexRgb(cfg.bgColor);if(a)c.push({c:a,w:1})}
+  else if(cfg.bg==='image'&&state.bgImg){const p=sampleImage(state.bgImg);if(p)return p}
+  else{const B=(typeof BGS!=='undefined'?BGS:[]).find(b=>b.id===cfg.bg);if(B)bgSourceColors(B).forEach((x,i)=>c.push({c:x,w:i===0?1:i===1?0.7:0.25}))}
+  [[cfg.titleColor,0.08],[cfg.borderColor,0.04]].forEach(([h,w])=>{const x=hexRgb(h);if(x)c.push({c:x,w})});
+  return pickPalette(c)}
+function paletteFromPixels(d){const B=new Map();let n=0;for(let i=0;i+3<d.length;i+=4){if(d[i+3]<128)continue;const k=(d[i]>>5)<<6|(d[i+1]>>5)<<3|(d[i+2]>>5);
+    let b=B.get(k);if(!b){b=[0,0,0,0];B.set(k,b)}b[0]+=d[i];b[1]+=d[i+1];b[2]+=d[i+2];b[3]++;n++}
+  if(!n)return null;return pickPalette([...B.values()].map(b=>({c:[b[0]/b[3],b[1]/b[3],b[2]/b[3]],w:b[3]/n})))}
+function sampleImage(src){try{const w0=src.width||src.naturalWidth,h0=src.height||src.naturalHeight;if(!w0||!h0)return null;const sc=Math.min(1,48/Math.max(w0,h0));
+  const w=Math.max(1,Math.round(w0*sc)),h=Math.max(1,Math.round(h0*sc)),cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  const x=cv.getContext('2d',{willReadFrequently:true});if(!x||!x.getImageData)return null;x.drawImage(src,0,0,w,h);const id=x.getImageData(0,0,w,h);return id&&id.data?paletteFromPixels(id.data):null}catch(e){return null}}
+// Mood for frames without a preset: light frames → bright/cozy, dark ones → party/calm.
+function moodFromColors(cfg){const p=paletteForCfg(cfg);if(!p)return 'cozy';const L=relLum(p.dom),s=chroma(p.acc);return L>0.45?(s>0.35?'bright':'cozy'):(s>0.45?'party':'calm')}
+const EDINK={xmas:[19,27,69],ny:[29,26,70],val:[42,18,51],grad:[20,32,74],bday:[34,22,80]};
+function ambCheck(P){const worst=over(over(P.top,P.ga,P.aa),P.gb,P.ab),bot=over(P.bottom,P.gc,P.ac),hover=over(worst,[255,255,255],0.13);
+  return {faint:Math.min(contrast(AMB_FAINT,worst),contrast(AMB_FAINT,bot)),muted:contrast(AMB_MUTED,hover),text:contrast(AMB_TEXT,hover)}}
+const ambOk=r=>r.faint>=4.5&&r.muted>=4.5&&r.text>=7;
+// Page colours for a palette: hue from the dominant colour (or the accent when the frame is white/cream/black), dark and calm.
+function pagePalette(p,ed){ed=edOk(ed||state.edition);if(!p)return null;const D=rgbHsl(p.dom),A=rgbHsl(p.acc),A2=rgbHsl(p.acc2);
+  const src=D.s>=0.14&&chroma(p.dom)>=0.06?D:A.s>=0.14&&chroma(p.acc)>=0.06?A:rgbHsl(EDINK[ed]||EDINK.xmas);
+  // Same build as the edition defaults (ink ≈ 17 % / 10 % lightness, glows ≈ 28 % lightness at .30/.42); glows dim first, then the ink.
+  const s=clamp(src.s,0.22,0.62);let lt=0.17,lb=0.095,aa=0.30,ab=0.42,ac=0.12;
+  const ga=hslRgb(A.h,clamp(A.s,0.35,0.7),0.30),gb=hslRgb(A2.h,clamp(A2.s,0.3,0.65),0.27),gc=hslRgb(A.h,clamp(A.s,0.35,0.7),0.42);
+  let P;for(let i=0;i<60;i++){P={top:hslRgb(src.h,s*0.9,lt),bottom:hslRgb(src.h,s,lb),ga,gb,gc,aa,ab,ac};if(ambOk(ambCheck(P)))break;
+    if(aa>0.16||ab>0.2){aa=Math.max(0.16,aa*0.9);ab=Math.max(0.2,ab*0.9)}else{lt*=0.93;lb*=0.95;ac*=0.92}}
+  const tint=hslRgb(A.h,clamp(A.s,0.3,0.8),0.82);
+  const css=(c,a)=>a==null?rgbHex(c):`rgba(${c.map(v=>clamp(Math.round(v),0,255)).join(',')},${a.toFixed(3)})`;
+  return {top:css(P.top),bottom:css(P.bottom),glowA:css(ga,P.aa),glowB:css(gb,P.ab),glowC:css(gc,P.ac),tint:tint.map(Math.round),check:ambCheck(P),raw:P}}
+function ambApply(pg){if(!pg)return false;const key=[pg.top,pg.bottom,pg.glowA,pg.glowB,pg.glowC].join(';');amb.page=pg;amb.tint=pg.tint;amb.on=true;if(ambRM()){amb.cur=pg.tint.slice();amb.k=0.3}
+  if(key===amb.key)return true;amb.key=key;amb.stats.applied++;const st=document.body&&document.body.style;
+  if(st&&st.setProperty){st.setProperty('--mc-page-top',pg.top);st.setProperty('--mc-page-bottom',pg.bottom);st.setProperty('--mc-page-glow-a',pg.glowA);st.setProperty('--mc-page-glow-b',pg.glowB);st.setProperty('--mc-page-glow-c',pg.glowC)}
+  return true}
+function ambReset(){clearTimeout(amb.timer);const was=amb.on;amb.on=false;amb.key='';amb.page=null;amb.tint=null;if(ambRM()){amb.k=0}
+  const st=document.body&&document.body.style;if(st&&st.removeProperty)AMB_VARS.forEach(v=>st.removeProperty(v));if(was)amb.stats.resets++;return true}
+function ambFromCfg(cfg){return ambApply(pagePalette(paletteForCfg(cfg||state.cfg),(cfg||state.cfg||{}).edition))}
+function ambFromCanvas(cv){const p=cv?sampleImage(cv):null;if(!p)return ambFromCfg(state.cfg);return ambApply(pagePalette(p,state.edition))}
+function ambAuto(){if(amb.manual&&amb.manual===amb.screen)return false;const mode=AMB_SCREEN[amb.screen];if(mode==='reset')return ambReset();if(mode==='cfg')return ambFromCfg(state.cfg);
+  if(mode==='out'){const has=state.selected&&state.selected.length===4&&state.shots&&state.shots.length;return has?ambFromCanvas($('#out')):ambFromCfg(state.cfg)}return false}
+function ambSoon(ms){clearTimeout(amb.timer);amb.timer=setTimeout(ambAuto,ms==null?(AMB_SCREEN[amb.screen]==='out'?350:60):ms)}
+// Particle tint: eases toward the accent (~600 ms), mixed in lightly so snow stays snow.
+function ambTintStep(){const tgt=amb.tint||[255,255,255],kt=amb.tint?0.3:0,f=ambRM()?1:0.09;for(let i=0;i<3;i++)amb.cur[i]+=(tgt[i]-amb.cur[i])*f;amb.k+=(kt-amb.k)*f}
+function ambMix(hex,alpha){const c=hexRgb(hex)||[255,255,255],m=c.map((v,i)=>Math.round(v*(1-amb.k)+amb.cur[i]*amb.k));return alpha==null?rgbHex(m):`rgba(${m.join(',')},${alpha})`}
+// A module's own call wins on the current screen (until the next screen change); auto() hands control back.
+const ambByModule=f=>(...a)=>{clearTimeout(amb.timer);amb.manual=amb.screen||'?';return f(...a)};
+MC.ambience={fromCfg:ambByModule(ambFromCfg),fromCanvas:ambByModule(ambFromCanvas),reset:ambByModule(ambReset),auto:()=>{amb.manual=null;return ambAuto()},
+  screen(id,mode){if(typeof id==='string'&&/^s-[a-z0-9-]+$/.test(id)){if(mode==null)delete AMB_SCREEN[id];else if(['cfg','out','reset'].includes(mode))AMB_SCREEN[id]=mode}},
+  current:()=>amb.on&&amb.page?{top:amb.page.top,bottom:amb.page.bottom,glowA:amb.page.glowA,glowB:amb.page.glowB,glowC:amb.page.glowC,tint:rgbHex(amb.page.tint),contrast:amb.page.check}:null,
+  _t:{pickPalette,paletteForCfg,paletteFromPixels,pagePalette,ambCheck,ambOk,contrast,relLum,hexRgb,rgbHsl,hslRgb,bgSourceColors,moodFromColors,ambTintStep,AMB_SCREEN,amb}};
+
 /* ================= page snow ================= */
 (function snow(){
   const c=$('#snow'),x=c.getContext('2d');let W,H;const flakes=[],petals=[];for(let i=0;i<34;i++)petals.push({x:Math.random(),y:Math.random(),v:Math.random()*0.6+0.3,d:Math.random()*7,r:Math.random()*7,spin:(Math.random()-0.5)*0.03,s:Math.random()*3+3,c:['#ffc2d1','#ffe3ea','#ffffff','#f7a8bd'][i%4]});
@@ -978,21 +1074,21 @@ function isLight(cfg){return LIGHT_BGS.includes(cfg.bg)||(cfg.bg==='custom'&&lum
   const hearts=[],conf=[];for(let i=0;i<30;i++)hearts.push({x:Math.random(),y:Math.random(),v:Math.random()*0.5+0.3,d:Math.random()*7,r:(Math.random()-0.5)*0.6,s:Math.random()*5+5,c:['#ff8fab','#ffd6e0','#e23a5e','#ffffff'][i%4]});
   for(let i=0;i<60;i++)conf.push({x:Math.random(),y:Math.random(),v:Math.random()*0.6+0.35,d:Math.random()*7,r:Math.random()*7,spin:(Math.random()-0.5)*0.08,s:Math.random()*3+3,k:i%5});
   (function loop(t){
-    x.clearRect(0,0,W,H);
+    x.clearRect(0,0,W,H);ambTintStep();const MX={},mx=h=>MX[h]||(MX[h]=amb.k>0.004?ambMix(h):h);
     const ny=state.edition==='ny',ped=state.edition;
-    if(state.snow&&(ny||ped==='xmas')){x.fillStyle=ny?'rgba(255,226,150,.8)':'rgba(255,255,255,.85)';
+    if(state.snow&&(ny||ped==='xmas')){x.fillStyle=amb.k>0.004?ambMix(ny?'#ffe296':'#ffffff',ny?0.8:0.85):ny?'rgba(255,226,150,.8)':'rgba(255,255,255,.85)';
       for(let i=0;i<flakes.length;i++){const f=flakes[i];if(ny&&i%3)continue;f.y+=f.v*0.0012;f.x+=Math.sin(t/1600+f.d)*0.00025;if(f.y>1.02){f.y=-0.02;f.x=Math.random()}
         x.globalAlpha=(ny?0.25:0.35)+f.r/5;x.beginPath();x.arc(f.x*W,f.y*H,f.r*devicePixelRatio*(ny?0.8:1),0,7);x.fill()}x.globalAlpha=1}
     if(ny){x.save();for(const pt of petals){pt.y+=pt.v*0.0009;pt.x+=Math.sin(t/1900+pt.d)*0.0004;pt.r+=pt.spin;if(pt.y>1.03){pt.y=-0.03;pt.x=Math.random()}
-        x.setTransform(1,0,0,1,pt.x*W,pt.y*H);x.rotate(pt.r);x.globalAlpha=0.55;x.fillStyle=pt.c;x.beginPath();x.ellipse(0,0,pt.s*devicePixelRatio,pt.s*0.6*devicePixelRatio,0,0,7);x.fill()}
+        x.setTransform(1,0,0,1,pt.x*W,pt.y*H);x.rotate(pt.r);x.globalAlpha=0.55;x.fillStyle=mx(pt.c);x.beginPath();x.ellipse(0,0,pt.s*devicePixelRatio,pt.s*0.6*devicePixelRatio,0,0,7);x.fill()}
       x.restore();x.globalAlpha=1}
     if(state.snow&&ped==='val'){x.save();for(const h of hearts){h.y+=h.v*0.0008;h.x+=Math.sin(t/2100+h.d)*0.0004;if(h.y>1.04){h.y=-0.04;h.x=Math.random()}
-        x.setTransform(1,0,0,1,h.x*W,h.y*H);x.rotate(h.r+Math.sin(t/1500+h.d)*0.25);x.globalAlpha=0.5;x.fillStyle=h.c;heartPath(x,0,0,h.s*2*devicePixelRatio);x.fill()}
+        x.setTransform(1,0,0,1,h.x*W,h.y*H);x.rotate(h.r+Math.sin(t/1500+h.d)*0.25);x.globalAlpha=0.5;x.fillStyle=mx(h.c);heartPath(x,0,0,h.s*2*devicePixelRatio);x.fill()}
       x.restore();x.globalAlpha=1}
     if(state.snow&&(ped==='grad'||ped==='bday')){const cols=ped==='grad'?['#f2c14e','#ffe7a3','#ffffff','#7f9be0','#f2c14e']:['#ffd166','#ff6b8b','#7ad3ff','#b892ff','#7dffb0'];x.save();
       for(let i=0;i<conf.length;i++){const p=conf[i];if(ped==='grad'&&i%3===2)continue;p.y+=p.v*0.0009;p.x+=Math.sin(t/1700+p.d)*0.0004;p.r+=p.spin;if(p.y>1.03){p.y=-0.03;p.x=Math.random()}
-        const s=p.s*devicePixelRatio,fl=Math.abs(Math.cos(p.r*1.3));x.setTransform(1,0,0,1,p.x*W,p.y*H);x.rotate(p.r);x.globalAlpha=0.6;x.fillStyle=cols[p.k];x.fillRect(-s,-s*0.35*fl-0.5,s*2,s*0.7*fl+1)}
-      if(ped==='bday')for(let i=0;i<14;i++){const p=conf[i],tw=0.5+0.5*Math.sin(t/400+p.d*3);x.setTransform(1,0,0,1,((p.d*0.137)%1)*W,((p.d*0.291+i*0.07)%1)*H);x.globalAlpha=0.25+tw*0.55;star(x,0,0,(3+tw*4)*devicePixelRatio,'#fff4c2',4,0.25)}
+        const s=p.s*devicePixelRatio,fl=Math.abs(Math.cos(p.r*1.3));x.setTransform(1,0,0,1,p.x*W,p.y*H);x.rotate(p.r);x.globalAlpha=0.6;x.fillStyle=mx(cols[p.k]);x.fillRect(-s,-s*0.35*fl-0.5,s*2,s*0.7*fl+1)}
+      if(ped==='bday')for(let i=0;i<14;i++){const p=conf[i],tw=0.5+0.5*Math.sin(t/400+p.d*3);x.setTransform(1,0,0,1,((p.d*0.137)%1)*W,((p.d*0.291+i*0.07)%1)*H);x.globalAlpha=0.25+tw*0.55;star(x,0,0,(3+tw*4)*devicePixelRatio,mx('#fff4c2'),4,0.25)}
       x.restore();x.globalAlpha=1}
     requestAnimationFrame(loop)})(0);
 })();
@@ -1009,70 +1105,94 @@ function shutter(){const a=ac();if(!a||!state.sound)return;const len=Math.floor(
 // Carol medley: traditional melodies, all public domain, arranged for a small synth orchestra
 // (strings, lead, glockenspiel, bass, timpani, sleigh bells). Plays from the first click and loops.
 const SONGS=[
-  {id:'silent',ed:'xmas',name:'고요한 밤',bpm:70,oct:0,glock:false,timp:false,
+  {id:'silent',ed:'xmas',mood:'calm',name:'고요한 밤',bpm:70,oct:0,glock:false,timp:false,
     mel:'G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1.5 G4:.5 E4:1 G4:1.5 F4:.5 D4:1 C4:3 R:3',
     ch:'C:12 G:6 C:6 F:6 C:6 F:6 C:6 G:3 G7:3 C:9 G7:3 C:3 R:3'},
-  {id:'wish',ed:'xmas',name:'We Wish You a Merry Christmas',bpm:116,oct:0,glock:true,timp:true,
+  {id:'wish',ed:'xmas',mood:'bright',name:'We Wish You a Merry Christmas',bpm:116,oct:0,glock:true,timp:true,
     mel:'G4:1 C5:1 C5:.5 D5:.5 C5:.5 B4:.5 A4:1 A4:1 A4:1 D5:1 D5:.5 E5:.5 D5:.5 C5:.5 B4:1 G4:1 G4:1 E5:1 E5:.5 F5:.5 E5:.5 D5:.5 C5:1 A4:1 G4:.5 G4:.5 A4:1 D5:1 B4:1 C5:2 G4:1 C5:1 C5:.5 D5:.5 C5:.5 B4:.5 A4:1 A4:1 A4:1 D5:1 D5:.5 E5:.5 D5:.5 C5:.5 B4:1 G4:1 G4:1 E5:1 E5:.5 F5:.5 E5:.5 D5:.5 C5:1 A4:1 G4:.5 G4:.5 A4:1 D5:1 B4:1 C5:3',
     ch:'R:1 C:3 F:3 D7:3 G:3 E7:3 Am:3 F:1 G7:2 C:3 C:3 F:3 D7:3 G:3 E7:3 Am:3 F:1 G7:2 C:3'},
-  {id:'deck',ed:'xmas',name:'Deck the Halls',bpm:118,oct:1,glock:true,timp:true,
+  {id:'deck',ed:'xmas',mood:'party',name:'Deck the Halls',bpm:118,oct:1,glock:true,timp:true,
     mel:'G4:1.5 F4:.5 E4:1 D4:1 C4:1 D4:1 E4:1 C4:1 D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 C4:1 B3:1 C4:2 G4:1.5 F4:.5 E4:1 D4:1 C4:1 D4:1 E4:1 C4:1 D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 C4:1 B3:1 C4:2 D4:1.5 E4:.5 F4:1 D4:1 E4:1.5 F4:.5 G4:1 D4:1 E4:.5 F#4:.5 G4:1 A4:.5 B4:.5 C5:1 B4:1 A4:1 G4:2 G4:1.5 F4:.5 E4:1 D4:1 C4:1 D4:1 E4:1 C4:1 A4:.5 A4:.5 A4:.5 A4:.5 G4:1.5 F4:.5 E4:1 D4:1 C4:2 R:2',
     ch:'C:4 C:4 G7:2 C:2 C:1 G:1 C:2 C:4 C:4 G7:2 C:2 C:1 G:1 C:2 G:4 C:2 G:2 D7:2 G:2 D7:2 G:2 C:4 C:4 F:2 C:2 C:1 G7:1 C:2 R:2'},
-  {id:'jingle',ed:'xmas',name:'징글벨',bpm:138,oct:1,glock:true,timp:true,sleigh:true,
+  {id:'jingle',ed:'xmas',mood:'party',name:'징글벨',bpm:138,oct:1,glock:true,timp:true,sleigh:true,
     mel:'E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2 E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 G4:1 G4:1 F4:1 D4:1 C4:4',
     ch:'C:16 F:4 C:4 D7:4 G:4 C:16 F:4 C:4 G7:4 C:4'},
+  // More carols, so similar-looking frames get their own song: "O Tannenbaum" (German folk melody, trad.; lyrics Ernst Anschütz 1824),
+  // "Joy to the World" (music arranged by Lowell Mason, 1839), "The First Noel" (trad. English, printed by Davies Gilbert 1823) — all public domain.
+  {id:'tannenbaum',ed:'xmas',mood:'cozy',name:'오 탄넨바움',bpm:84,oct:0,inst:'piano',meter:3,glock:true,timp:false,pad:0.8,
+    mel:'D4:1 G4:.75 G4:.25 G4:1.5 A4:.5 B4:.75 B4:.25 B4:1.5 B4:.5 A4:.5 B4:.5 C5:1 F#4:1 A4:1 G4:1 D4:1 G4:.75 G4:.25 G4:1.5 A4:.5 B4:.75 B4:.25 B4:1.5 B4:.5 A4:.5 B4:.5 C5:1 F#4:1 A4:1 G4:1 D5:.5 D5:.5 B4:.5 E5:1.5 D5:.5 D5:.5 C5:.5 C5:1.5 C5:.5 C5:.5 A4:.5 D5:1.5 C5:.5 C5:.5 B4:1 B4:1 D4:1 G4:.75 G4:.25 G4:1.5 A4:.5 B4:.75 B4:.25 B4:1.5 B4:.5 A4:.5 B4:.5 C5:1 F#4:1 A4:1 G4:2',
+    ch:'R:1 G:3 G:3 D7:3 G:3 G:3 G:3 D7:3 G:3 Em:3 Am:3 D7:3 G:3 G:3 G:3 D7:3 G:3'},
+  {id:'joy',ed:'xmas',mood:'elegant',name:'기쁘다 구주 오셨네',bpm:100,oct:0,inst:'brass',glock:true,timp:true,
+    mel:'D5:1 C#5:.75 B4:.25 A4:1.5 G4:.5 F#4:1 E4:1 D4:1.5 A4:.5 B4:1.5 B4:.5 C#5:1.5 C#5:.5 D5:3 R:.5 D5:.5 D5:.5 C#5:.5 B4:.5 A4:.5 A4:.75 G4:.25 F#4:.5 D5:.5 D5:.5 C#5:.5 B4:.5 A4:.5 A4:.75 G4:.25 F#4:.5 F#4:.5 F#4:.5 F#4:.5 F#4:.5 F#4:.25 G4:.25 A4:1.5 G4:.25 F#4:.25 E4:.5 E4:.5 E4:.5 E4:.25 F#4:.25 G4:1.5 F#4:.25 E4:.25 D4:.5 D5:1 B4:.5 A4:.75 G4:.25 F#4:.5 G4:.5 F#4:1 E4:1 D4:2',
+    ch:'D:2 D:2 A7:2 D:2 G:2 A:2 D:4 D:2 A7:1 D:1 D:2 A7:1 D:1 D:2 D:2 A7:2 A7:2 D:1 G:1 D:1 G:1 A7:2 D:2'},
+  {id:'noel',ed:'xmas',mood:'calm',name:'The First Noel',bpm:96,oct:0,inst:'piano',meter:3,glock:false,timp:false,pad:0.8,
+    mel:'F#4:.5 E4:.5 D4:1.5 E4:.5 F#4:.5 G4:.5 A4:2 B4:.5 C#5:.5 D5:1 C#5:1 B4:1 A4:2 B4:.5 C#5:.5 D5:1 C#5:1 B4:1 A4:1 B4:1 C#5:1 D5:1 A4:1 G4:1 F#4:2 F#4:.5 E4:.5 D4:1.5 E4:.5 F#4:.5 G4:.5 A4:2 B4:.5 C#5:.5 D5:1 C#5:1 B4:1 A4:2 B4:.5 C#5:.5 D5:1 C#5:1 B4:1 A4:1 B4:1 C#5:1 D5:1 A4:1 G4:1 F#4:2 F#4:.5 E4:.5 D4:1.5 E4:.5 F#4:.5 G4:.5 A4:2 D5:.5 C#5:.5 B4:2 B4:1 A4:3 D5:1 C#5:1 B4:1 A4:1 B4:1 C#5:1 D5:1 A4:1 G4:1 F#4:2',
+    ch:'R:1 D:3 D:3 G:3 D:3 G:3 A:3 G:3 D:2 A:1 D:3 D:3 G:3 D:3 G:3 A:3 G:3 D:2 A:1 D:3 D:3 G:3 D:3 G:3 A:3 G:3 D:2'},
+  {id:'cocoa',ed:'xmas',mood:'cozy',name:'코코아 오르골 (창작)',bpm:88,oct:0,inst:'box',meter:3,glock:false,timp:false,pad:0.6,
+    mel:'E5:1 G5:1 E5:1 D5:2 C5:1 A4:1 C5:1 F5:1 E5:3 D5:1 F5:1 A5:1 G5:2 E5:1 F5:1 E5:1 D5:1 G4:3 E5:1 G5:1 C6:1 B5:2 A5:1 G5:1 E5:1 C5:1 A4:3 F5:1 A5:1 F5:1 E5:1 G5:1 E5:1 D5:1 E5:.5 D5:.5 B4:1 C5:3',
+    ch:'C:3 G:3 F:3 C:3 Dm:3 C:3 G7:3 G:3 C:3 Em:3 C:3 Am:3 F:3 C:3 G7:3 C:3'},
   // 설날: Arirang (Korean traditional folk song, public domain; melody per the trad. transcription on folktunefinder) in two arrangements
-  {id:'arirang1',ed:'ny',name:'아리랑 (가야금)',bpm:70,oct:0,inst:'pluck',glock:false,timp:false,
+  {id:'arirang1',ed:'ny',mood:'calm',name:'아리랑 (가야금)',bpm:70,oct:0,inst:'pluck',glock:false,timp:false,
     mel:'D4:1.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:.5 A4:.5 B4:1 A4:.3333 B4:.3333 A4:.3334 G4:.5 E4:.5 D4:1.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:.5 A4:.5 B4:.5 A4:.5 G4:.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:1 G4:3 D5:2 D5:1 D5:1 B4:1 A4:1 B4:1 A4:.3333 B4:.3333 A4:.3334 G4:.5 E4:.5 D4:1.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:.5 A4:.5 B4:.5 A4:.5 G4:.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:1 G4:3',ch:'G:3 G:3 G:3 D:3 G:3 Em:3 C:3 G:3 Bm:3 D:3 G:3 D:3 G:3 Em:3 C:3 G:3'},
-  {id:'arirang2',ed:'ny',name:'아리랑 (장구 장단)',bpm:112,oct:0,inst:'lead',pluck2:true,janggu:true,glock:false,timp:false,
+  {id:'arirang2',ed:'ny',mood:'elegant',name:'아리랑 (장구 장단)',bpm:112,oct:0,inst:'lead',pluck2:true,janggu:true,glock:false,timp:false,
     mel:'D4:1.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:.5 A4:.5 B4:1 A4:.3333 B4:.3333 A4:.3334 G4:.5 E4:.5 D4:1.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:.5 A4:.5 B4:.5 A4:.5 G4:.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:1 G4:3 D5:2 D5:1 D5:1 B4:1 A4:1 B4:1 A4:.3333 B4:.3333 A4:.3334 G4:.5 E4:.5 D4:1.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:.5 A4:.5 B4:.5 A4:.5 G4:.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:1 G4:3 R:3',ch:'G:3 G:3 G:3 D:3 G:3 Em:3 C:3 G:3 Bm:3 D:3 G:3 D:3 G:3 Em:3 C:3 G:3 R:3'},
-  {id:'arirang3',ed:'ny',name:'아리랑 (사물놀이)',bpm:128,oct:0,inst:'lead',pluck2:true,janggu:true,samul:true,glock:false,timp:false,
+  {id:'arirang3',ed:'ny',mood:'party',name:'아리랑 (사물놀이)',bpm:128,oct:0,inst:'lead',pluck2:true,janggu:true,samul:true,glock:false,timp:false,
     mel:'D4:1.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:.5 A4:.5 B4:1 A4:.3333 B4:.3333 A4:.3334 G4:.5 E4:.5 D4:1.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:.5 A4:.5 B4:.5 A4:.5 G4:.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:1 G4:3 D5:2 D5:1 D5:1 B4:1 A4:1 B4:1 A4:.3333 B4:.3333 A4:.3334 G4:.5 E4:.5 D4:1.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:.5 A4:.5 B4:.5 A4:.5 G4:.5 E4:.5 D4:.5 E4:.5 G4:1.5 A4:.5 G4:1 G4:3 R:3',ch:'G:3 G:3 G:3 D:3 G:3 Em:3 C:3 G:3 Bm:3 D:3 G:3 D:3 G:3 Em:3 C:3 G:3 R:3'},
   // Original melodies written for this app in the Korean pentatonic style
-  {id:'bokjumeoni',ed:'ny',name:'복주머니 세마치 (창작)',bpm:96,oct:0,inst:'pluck',janggu:true,glock:false,timp:false,mel:'G4:1 A4:.5 B4:.5 D5:1 E5:1.5 D5:.5 B4:1 D5:1 B4:.5 A4:.5 G4:1 A4:3 B4:1 D5:.5 E5:.5 G5:1 E5:1.5 D5:.5 E5:1 D5:1 B4:1 A4:.5 B4:.5 G4:3 E5:1 E5:.5 G5:.5 E5:1 D5:1.5 E5:.5 D5:1 B4:1 A4:.5 B4:.5 D5:1 E5:3 G5:1 E5:.5 D5:.5 B4:1 A4:1.5 B4:.5 D5:1 B4:1 A4:.5 G4:.5 E4:1 G4:3',ch:'G:3 G:3 G:3 D:3 Em:3 C:3 D:3 G:3 C:3 G:3 Em:3 C:3 G:3 D:3 Em:3 G:3'},
-  {id:'yutnori',ed:'ny',name:'윷놀이 자진가락 (창작)',bpm:150,oct:0,inst:'lead',pluck2:true,samul:true,glock:false,timp:false,mel:'D5:.5 E5:.5 D5:.5 B4:.5 A4:1 G4:.5 A4:.5 B4:1 D5:1 E5:.5 G5:.5 E5:.5 D5:.5 B4:1 D5:3 D5:.5 E5:.5 D5:.5 B4:.5 A4:1 G4:.5 A4:.5 B4:.5 A4:.5 G4:1 E4:.5 G4:.5 A4:1 B4:1 G4:3 B4:.5 D5:.5 E5:1 E5:1 G5:.5 E5:.5 D5:1 B4:1 A4:.5 B4:.5 D5:.5 B4:.5 A4:1 E4:3 G4:.5 A4:.5 B4:1 D5:1 E5:.5 D5:.5 B4:.5 A4:.5 G4:1 A4:.5 B4:.5 A4:.5 E4:.5 D4:1 G4:3 D5:.5 E5:.5 D5:.5 B4:.5 A4:1 G4:.5 A4:.5 B4:1 D5:1 E5:.5 G5:.5 E5:.5 D5:.5 B4:1 D5:3 D5:.5 E5:.5 D5:.5 B4:.5 A4:1 G4:.5 A4:.5 B4:.5 A4:.5 G4:1 E4:.5 G4:.5 A4:1 B4:1 G4:3 B4:.5 D5:.5 E5:1 E5:1 G5:.5 E5:.5 D5:1 B4:1 A4:.5 B4:.5 D5:.5 B4:.5 A4:1 E4:3 G4:.5 A4:.5 B4:1 D5:1 E5:.5 D5:.5 B4:.5 A4:.5 G4:1 A4:.5 B4:.5 A4:.5 E4:.5 D4:1 G4:3',ch:'G:3 G:3 C:3 D:3 G:3 G:3 Em:3 G:3 Em:3 C:3 D:3 Em:3 G:3 C:3 D:3 G:3 G:3 G:3 C:3 D:3 G:3 G:3 Em:3 G:3 Em:3 C:3 D:3 Em:3 G:3 C:3 D:3 G:3'},
+  {id:'bokjumeoni',ed:'ny',mood:'cozy',name:'복주머니 세마치 (창작)',bpm:96,oct:0,inst:'pluck',janggu:true,glock:false,timp:false,mel:'G4:1 A4:.5 B4:.5 D5:1 E5:1.5 D5:.5 B4:1 D5:1 B4:.5 A4:.5 G4:1 A4:3 B4:1 D5:.5 E5:.5 G5:1 E5:1.5 D5:.5 E5:1 D5:1 B4:1 A4:.5 B4:.5 G4:3 E5:1 E5:.5 G5:.5 E5:1 D5:1.5 E5:.5 D5:1 B4:1 A4:.5 B4:.5 D5:1 E5:3 G5:1 E5:.5 D5:.5 B4:1 A4:1.5 B4:.5 D5:1 B4:1 A4:.5 G4:.5 E4:1 G4:3',ch:'G:3 G:3 G:3 D:3 Em:3 C:3 D:3 G:3 C:3 G:3 Em:3 C:3 G:3 D:3 Em:3 G:3'},
+  {id:'yutnori',ed:'ny',mood:'party',name:'윷놀이 자진가락 (창작)',bpm:150,oct:0,inst:'lead',pluck2:true,samul:true,glock:false,timp:false,mel:'D5:.5 E5:.5 D5:.5 B4:.5 A4:1 G4:.5 A4:.5 B4:1 D5:1 E5:.5 G5:.5 E5:.5 D5:.5 B4:1 D5:3 D5:.5 E5:.5 D5:.5 B4:.5 A4:1 G4:.5 A4:.5 B4:.5 A4:.5 G4:1 E4:.5 G4:.5 A4:1 B4:1 G4:3 B4:.5 D5:.5 E5:1 E5:1 G5:.5 E5:.5 D5:1 B4:1 A4:.5 B4:.5 D5:.5 B4:.5 A4:1 E4:3 G4:.5 A4:.5 B4:1 D5:1 E5:.5 D5:.5 B4:.5 A4:.5 G4:1 A4:.5 B4:.5 A4:.5 E4:.5 D4:1 G4:3 D5:.5 E5:.5 D5:.5 B4:.5 A4:1 G4:.5 A4:.5 B4:1 D5:1 E5:.5 G5:.5 E5:.5 D5:.5 B4:1 D5:3 D5:.5 E5:.5 D5:.5 B4:.5 A4:1 G4:.5 A4:.5 B4:.5 A4:.5 G4:1 E4:.5 G4:.5 A4:1 B4:1 G4:3 B4:.5 D5:.5 E5:1 E5:1 G5:.5 E5:.5 D5:1 B4:1 A4:.5 B4:.5 D5:.5 B4:.5 A4:1 E4:3 G4:.5 A4:.5 B4:1 D5:1 E5:.5 D5:.5 B4:.5 A4:.5 G4:1 A4:.5 B4:.5 A4:.5 E4:.5 D4:1 G4:3',ch:'G:3 G:3 C:3 D:3 G:3 G:3 Em:3 G:3 Em:3 C:3 D:3 Em:3 G:3 C:3 D:3 G:3 G:3 G:3 C:3 D:3 G:3 G:3 Em:3 G:3 Em:3 C:3 D:3 Em:3 G:3 C:3 D:3 G:3'},
   // 발렌타인: original melodies written for this app (piano waltz, swing-pop, music box)
-  {id:'v_waltz',ed:'val',name:'첫 고백 왈츠 (창작)',bpm:92,oct:0,inst:'piano',meter:3,glock:false,timp:false,pad:0.8,
+  {id:'v_waltz',ed:'val',mood:'elegant',name:'첫 고백 왈츠 (창작)',bpm:92,oct:0,inst:'piano',meter:3,glock:false,timp:false,pad:0.8,
     mel:'E5:2 D5:1 C5:2 G4:1 A4:1 C5:1 F5:1 E5:3 D5:2 C5:1 B4:2 G4:1 A4:1 B4:1 D5:1 C5:3 E5:2 F5:1 G5:2 E5:1 F5:1 E5:1 D5:1 C5:2 A4:1 G4:1 A4:1 C5:1 F5:2 E5:1 D5:1.5 E5:.5 D5:1 C5:3',
     ch:'C:3 Am:3 F:3 C:3 G:3 Em:3 G:3 C:3 Am:3 C:3 F:3 Am:3 F:3 Dm:3 G7:3 C:3'},
-  {id:'v_swing',ed:'val',name:'초콜릿 스윙 (창작)',bpm:132,oct:0,drums:'swing',glock:true,timp:false,
+  {id:'v_swing',ed:'val',mood:'bright',name:'초콜릿 스윙 (창작)',bpm:132,oct:0,drums:'swing',glock:true,timp:false,
     mel:'G4:.5 C5:.5 E5:1 E5:.5 D5:.5 C5:1 A4:.5 C5:.5 E5:1 D5:1 C5:1 A4:.5 C5:.5 F5:1 F5:.5 E5:.5 D5:1 D5:1.5 E5:.5 D5:2 G4:.5 C5:.5 E5:1 G5:1 E5:1 A5:.5 G5:.5 E5:1 C5:1 A4:1 F5:.5 E5:.5 D5:.5 C5:.5 A4:1 C5:1 B4:1 D5:1 C5:2 '
        +'G4:.5 C5:.5 E5:1 E5:.5 D5:.5 C5:1 A4:.5 C5:.5 E5:1 D5:1 C5:1 A4:.5 C5:.5 F5:1 F5:.5 E5:.5 D5:1 D5:1.5 E5:.5 D5:2 G4:.5 C5:.5 E5:1 G5:1 E5:1 A5:.5 G5:.5 E5:1 C5:1 A4:1 F5:.5 E5:.5 D5:.5 C5:.5 A4:1 C5:1 B4:1 D5:1 C5:2',
     ch:'C:4 Am:4 F:4 G:4 C:4 Am:4 F:4 G7:2 C:2 C:4 Am:4 F:4 G:4 C:4 Am:4 F:4 G7:2 C:2'},
-  {id:'v_box',ed:'val',name:'별빛 오르골 (창작)',bpm:84,oct:0,inst:'box',glock:false,timp:false,pad:0.6,
+  {id:'v_box',ed:'val',mood:'calm',name:'별빛 오르골 (창작)',bpm:84,oct:0,inst:'box',glock:false,timp:false,pad:0.6,
     mel:'D5:1 G5:1 B5:1 G5:1 E5:1 G5:1 B5:1.5 A5:.5 G5:1 E5:1 C5:1 E5:1 F#5:2 D5:2 D5:1 G5:1 B5:1 D6:1 C6:1 B5:1 G5:1 E5:1 A5:1 G5:1 E5:.5 F#5:.5 G5:1 A5:1 F#5:1 G5:2',
     ch:'G:4 Em:4 C:4 D:4 G:4 Em:4 C:4 D:2 G:2'},
+  {id:'v_rose',ed:'val',mood:'elegant',name:'장미 세레나데 (창작)',bpm:80,oct:0,inst:'lead',glock:false,timp:false,pad:0.9,
+    mel:'A4:1.5 B4:.5 C5:1 E5:1 D5:1.5 C5:.5 B4:2 G4:1.5 A4:.5 B4:1 D5:1 C5:3 R:1 F5:1.5 E5:.5 D5:1 C5:1 B4:1.5 C5:.5 D5:2 E5:1.5 D5:.5 C5:1 B4:1 A4:4 E5:1.5 F5:.5 G5:1 E5:1 A5:1.5 G5:.5 F5:2 D5:1.5 E5:.5 F5:1 A5:1 G5:3 R:1 F5:1.5 E5:.5 D5:1 C5:1 B4:1.5 C5:.5 D5:2 E5:1.5 D5:.5 C5:1 B4:1 A4:4',
+    ch:'Am:4 E7:4 G:4 C:4 Dm:4 G:4 E7:4 Am:4 C:4 F:4 Dm:4 C:4 Dm:4 G:4 E7:4 Am:4'},
   // 졸업: original melodies written for this app (brass march, school song, pop)
-  {id:'g_march',ed:'grad',name:'새 출발 행진곡 (창작)',bpm:108,oct:0,inst:'brass',drums:'march',glock:true,timp:true,
+  {id:'g_march',ed:'grad',mood:'elegant',name:'새 출발 행진곡 (창작)',bpm:108,oct:0,inst:'brass',drums:'march',glock:true,timp:true,
     mel:'D4:1 G4:1.5 G4:.5 B4:1 D5:2 B4:1 G4:1 E5:1.5 D5:.5 C5:1 E5:1 D5:3 R:1 C5:1 A4:1.5 B4:.5 C5:1 B4:1 G4:1.5 A4:.5 B4:1 A4:1 F#4:1 A4:1 D5:1 C5:2 A4:2 B4:1 D5:1.5 D5:.5 G5:1 G5:1.5 F#5:.5 E5:1 B4:1 C5:1 E5:1 G5:1.5 E5:.5 D5:3 B4:1 A4:1 C5:1 E5:1.5 D5:.5 D5:1 B4:1 G4:1.5 B4:.5 A4:1 D5:1 F#5:1.5 E5:.5 G5:3 R:1',
     ch:'G:8 C:4 G:4 Am:4 G:4 D:4 D7:4 G:4 Em:4 C:4 G:4 Am:4 G:4 D7:4 G:4'},
-  {id:'g_song',ed:'grad',name:'교정의 봄 (창작)',bpm:76,oct:0,inst:'piano',glock:false,timp:false,
+  {id:'g_song',ed:'grad',mood:'calm',name:'교정의 봄 (창작)',bpm:76,oct:0,inst:'piano',glock:false,timp:false,
     mel:'E4:1 G4:1 C5:1.5 B4:.5 B4:1 A4:1 G4:2 A4:1 C5:1 E5:1.5 D5:.5 B4:3 G4:1 A4:1 C5:1 F5:1.5 E5:.5 E5:1 D5:1 C5:1 E5:1 D5:1.5 C5:.5 A4:1 B4:1 G4:1 B4:1 C5:2 '
        +'E4:1 G4:1 C5:1.5 B4:.5 B4:1 A4:1 G4:2 A4:1 C5:1 E5:1.5 D5:.5 B4:3 G4:1 A4:1 C5:1 F5:1.5 E5:.5 E5:1 D5:1 C5:1 E5:1 D5:1.5 C5:.5 A4:1 B4:1 G4:1 B4:1 C5:2',
     ch:'C:4 G:4 Am:4 Em:4 F:4 C:4 Dm:4 G7:2 C:2 C:4 G:4 Am:4 Em:4 F:4 C:4 Dm:4 G7:2 C:2'},
-  {id:'g_pop',ed:'grad',name:'꽃다발 팝 (창작)',bpm:124,oct:0,drums:'pop',glock:true,timp:false,
+  {id:'g_pop',ed:'grad',mood:'party',name:'꽃다발 팝 (창작)',bpm:124,oct:0,drums:'pop',glock:true,timp:false,
     mel:'B4:.5 B4:.5 B4:.5 A4:.5 G4:1 D5:1 D5:.5 C5:.5 B4:.5 A4:.5 A4:2 G4:.5 A4:.5 B4:1 E5:1 D5:1 C5:.5 B4:.5 A4:1 G4:2 B4:.5 D5:.5 G5:1 F#5:.5 E5:.5 D5:1 A4:.5 B4:.5 C5:1 D5:1 F#5:1 E5:1 D5:.5 B4:.5 C5:1 A4:1 B4:1 A4:1 G4:2 '
        +'B4:.5 B4:.5 B4:.5 A4:.5 G4:1 D5:1 D5:.5 C5:.5 B4:.5 A4:.5 A4:2 G4:.5 A4:.5 B4:1 E5:1 D5:1 C5:.5 B4:.5 A4:1 G4:2 B4:.5 D5:.5 G5:1 F#5:.5 E5:.5 D5:1 A4:.5 B4:.5 C5:1 D5:1 F#5:1 E5:1 D5:.5 B4:.5 C5:1 A4:1 B4:1 A4:1 G4:2',
     ch:'G:4 D:4 Em:4 C:4 G:4 D:4 Em:2 C:2 D:2 G:2 G:4 D:4 Em:4 C:4 G:4 D:4 Em:2 C:2 D:2 G:2'},
+  {id:'g_dream',ed:'grad',mood:'bright',name:'꿈을 향해 (창작)',bpm:116,oct:0,inst:'piano',drums:'pop',glock:true,timp:false,
+    mel:'F#4:.5 A4:.5 D5:1 D5:.5 E5:.5 F#5:1 E5:.5 D5:.5 B4:1 A4:2 G4:.5 A4:.5 B4:1 D5:1 E5:.5 F#5:.5 E5:3 R:1 F#4:.5 A4:.5 D5:1 D5:.5 E5:.5 F#5:1 A5:.5 G5:.5 F#5:1 E5:2 G5:.5 F#5:.5 E5:1 D5:1 C#5:.5 D5:.5 E5:1 D5:3 F#4:.5 A4:.5 D5:1 D5:.5 E5:.5 F#5:1 E5:.5 D5:.5 B4:1 A4:2 G4:.5 A4:.5 B4:1 D5:1 E5:.5 F#5:.5 E5:3 R:1 F#4:.5 A4:.5 D5:1 D5:.5 E5:.5 F#5:1 A5:.5 G5:.5 F#5:1 E5:2 G5:.5 F#5:.5 E5:1 D5:1 C#5:.5 D5:.5 E5:1 D5:3',
+    ch:'D:4 G:2 D:2 G:4 A:4 D:4 D:2 A:2 G:2 A:2 A7:1 D:3 D:4 G:2 D:2 G:4 A:4 D:4 D:2 A:2 G:2 A:2 A7:1 D:3'},
   // 생일: "Happy Birthday to You" — melody of "Good Morning to All" (Mildred & Patty Hill, published 1893), public domain;
   // the remaining copyright claim on the song was settled and the song declared public domain in the US (Marya v. Warner/Chappell, settlement approved June 2016).
-  {id:'b_hbd_box',ed:'bday',name:'생일 축하 노래 (오르골)',bpm:96,oct:1,inst:'box',meter:3,pick:1,glock:false,timp:false,pad:0.6,
+  {id:'b_hbd_box',ed:'bday',mood:'cozy',name:'생일 축하 노래 (오르골)',bpm:96,oct:1,inst:'box',meter:3,pick:1,glock:false,timp:false,pad:0.6,
     mel:'D4:.75 D4:.25 E4:1 D4:1 G4:1 F#4:2 D4:.75 D4:.25 E4:1 D4:1 A4:1 G4:2 D4:.75 D4:.25 D5:1 B4:1 G4:1 F#4:1 E4:1 C5:.75 C5:.25 B4:1 G4:1 A4:1 G4:3',
     ch:'R:1 G:3 D7:3 D7:3 G:3 G7:3 C:3 G:2 D7:1 G:3'},
-  {id:'b_hbd_band',ed:'bday',name:'생일 축하 노래 (파티 밴드)',bpm:144,oct:0,drums:'pop',meter:3,pick:1,glock:true,timp:true,
+  {id:'b_hbd_band',ed:'bday',mood:'party',name:'생일 축하 노래 (파티 밴드)',bpm:144,oct:0,drums:'pop',meter:3,pick:1,glock:true,timp:true,
     mel:'D4:.75 D4:.25 E4:1 D4:1 G4:1 F#4:2 D4:.75 D4:.25 E4:1 D4:1 A4:1 G4:2 D4:.75 D4:.25 D5:1 B4:1 G4:1 F#4:1 E4:1 C5:.75 C5:.25 B4:1 G4:1 A4:1 G4:2 '
        +'D4:.75 D4:.25 E4:1 D4:1 G4:1 F#4:2 D4:.75 D4:.25 E4:1 D4:1 A4:1 G4:2 D4:.75 D4:.25 D5:1 B4:1 G4:1 F#4:1 E4:1 C5:.75 C5:.25 B4:1 G4:1 A4:1 G4:3',
     ch:'R:1 G:3 D7:3 D7:3 G:3 G7:3 C:3 G:2 D7:1 G:3 G:3 D7:3 D7:3 G:3 G7:3 C:3 G:2 D7:1 G:3'},
-  {id:'b_party',ed:'bday',name:'케이크 파티 (창작)',bpm:128,oct:0,drums:'pop',glock:true,timp:false,
+  {id:'b_party',ed:'bday',mood:'party',name:'케이크 파티 (창작)',bpm:128,oct:0,drums:'pop',glock:true,timp:false,
     mel:'C5:.5 E5:.5 G5:1 E5:.5 C5:.5 E5:1 F5:.5 E5:.5 D5:.5 C5:.5 A4:1 C5:1 B4:.5 C5:.5 D5:1 G5:1 F5:.5 D5:.5 E5:2 C5:2 A4:.5 C5:.5 E5:1 A5:1 G5:1 F5:.5 G5:.5 A5:1 F5:1 C5:1 D5:.5 E5:.5 F5:.5 D5:.5 G5:1 B4:1 C5:3 R:1 '
        +'C5:.5 E5:.5 G5:1 E5:.5 C5:.5 E5:1 F5:.5 E5:.5 D5:.5 C5:.5 A4:1 C5:1 B4:.5 C5:.5 D5:1 G5:1 F5:.5 D5:.5 E5:2 C5:2 A4:.5 C5:.5 E5:1 A5:1 G5:1 F5:.5 G5:.5 A5:1 F5:1 C5:1 D5:.5 E5:.5 F5:.5 D5:.5 G5:1 B4:1 C5:3 R:1',
     ch:'C:4 F:4 G:4 C:4 Am:4 F:4 G:4 C:4 C:4 F:4 G:4 C:4 Am:4 F:4 G:4 C:4'},
+  // "Twinkle, Twinkle" melody = French "Ah! vous dirai-je, maman" (published 1761), public domain; no lyrics used.
+  {id:'b_twinkle',ed:'bday',mood:'calm',name:'작은 별 (오르골)',bpm:100,oct:1,inst:'box',glock:false,timp:false,pad:0.6,
+    mel:'C4:1 C4:1 G4:1 G4:1 A4:1 A4:1 G4:2 F4:1 F4:1 E4:1 E4:1 D4:1 D4:1 C4:2 G4:1 G4:1 F4:1 F4:1 E4:1 E4:1 D4:2 G4:1 G4:1 F4:1 F4:1 E4:1 E4:1 D4:2 C4:1 C4:1 G4:1 G4:1 A4:1 A4:1 G4:2 F4:1 F4:1 E4:1 E4:1 D4:1 D4:1 C4:2',
+    ch:'C:4 F:2 C:2 F:2 C:2 G7:2 C:2 C:2 F:2 C:2 G:2 C:2 F:2 C:2 G:2 C:4 F:2 C:2 F:2 C:2 G7:2 C:2'},
 ];
 const SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 function hz(n){const m=/^([A-G])(#|b)?(-?\d)$/.exec(n);const midi=12*(+m[3]+1)+SEMI[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0);return 440*Math.pow(2,(midi-69)/12)}
 const CHORDS={Dm:['D','F','A'],A:['A','C#','E'],A7:['A','C#','G'],D:['D','F#','A'],Em:['E','G','B'],Bm:['B','D','F#'],C:['C','E','G'],F:['F','A','C'],G:['G','B','D'],G7:['G','B','F'],D7:['D','F#','C'],E7:['E','G#','D'],Am:['A','C','E']};
 const parseSeq=(str)=>str.trim().split(/\s+/).map(t=>{const [n,d]=t.split(':');return [n,+d]});
-const music={nbuf:null,started:false,ed:null,idx:0,timer:null,bus:null,dest:null,noise:null,comp:null,rv:null,list:[],token:0};
+const music={nbuf:null,started:false,ed:null,key:null,prev:null,hold:null,idx:0,timer:null,ftimer:null,bus:null,dest:null,noise:null,comp:null,rv:null,list:[],token:0,fades:0,lastFade:null};
 function reverb(a,sec){const len=Math.floor(a.sampleRate*sec),buf=a.createBuffer(2,len,a.sampleRate);
   for(let c=0;c<2;c++){const d=buf.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}
   const cv=a.createConvolver();cv.buffer=buf;return cv}
@@ -1146,16 +1266,66 @@ function scheduleSong(S,t0){const a=ac(),out=music.bus;const beat=60/S.bpm,mul=M
 function nextSong(t0,tok){if(!music.bus||tok!==music.token||!music.list.length)return;const S=music.list[music.idx%music.list.length];music.idx++;
   const end=scheduleSong(S,t0),gap=60/S.bpm*2.5;
   music.timer=setTimeout(()=>nextSong(end+gap,tok),Math.max(0,(end-ac().currentTime-1.5)*1000))}
-function startMusic(){const a=ac();if(!a)return;const ed=state.edition;if(music.started&&music.ed===ed)return;
-  if(!music.comp){const comp=a.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;
-    const master=a.createGain();master.gain.value=0.55;const rv=reverb(a,3.2),wet=a.createGain();wet.gain.value=0.42;
-    rv.connect(wet).connect(comp);comp.connect(master).connect(a.destination);
-    try{music.dest=a.createMediaStreamDestination();master.connect(music.dest)}catch(e){music.dest=null}
-    music.comp=comp;music.rv=rv}
-  clearTimeout(music.timer);
-  if(music.bus){const old=music.bus;try{old.gain.setTargetAtTime(0,a.currentTime,0.2)}catch(e){}setTimeout(()=>{try{old.disconnect()}catch(e){}},1600)}
-  const bus=a.createGain();bus.gain.value=0.9;bus.connect(music.comp);bus.connect(music.rv);
-  music.started=true;music.ed=ed;music.bus=bus;music.idx=0;music.list=forEd(SONGS,ed);music.token++;nextSong(a.currentTime+0.25,music.token)}
+// The music follows the chosen frame: every preset has its own song (PRESET_SONG), songs carry a mood, and a frame
+// without a preset (내 프레임, 행사 맞춤, own colours) goes by cfg.mood, then by its background, then by its colours.
+// The song loops, alternating with at most one other song of the same mood and edition. A new frame crossfades in ~1 s.
+// Music starts on the first gesture (see init) and never stops; it only ever changes song.
+const MOODS=['calm','cozy','bright','party','elegant'];
+const MOOD_NEAR={calm:['cozy','elegant','bright','party'],cozy:['calm','bright','elegant','party'],bright:['party','cozy','elegant','calm'],
+  party:['bright','cozy','elegant','calm'],elegant:['calm','cozy','bright','party']};
+const PRESET_SONG={snownight:'silent',tree:'tannenbaum',candy:'jingle',cozy:'cocoa',ginger:'wish',knit:'cocoa',tartan:'deck',gold:'joy',aurora:'noel',snowday:'jingle',pastel:'wish',pine:'tannenbaum',
+  hanji:'bokjumeoni',saekdong:'yutnori',hanbok:'arirang2',dancheong:'arirang3',moonnight:'arirang1',plum:'arirang1',geumbak:'arirang2',kite:'yutnori',jogakbo:'bokjumeoni',munsal:'arirang1',folkgames:'yutnori',minhwa:'arirang3',sheep:'bokjumeoni',
+  v_blush:'v_box',v_wine:'v_rose',v_choco:'v_swing',v_letter:'v_waltz',v_gingham:'v_swing',v_night:'v_box',v_petals:'v_rose',v_lace:'v_waltz',v_candy:'v_swing',v_cherry:'v_rose',v_teddy:'v_box',v_cupid:'v_waltz',
+  g_navy:'g_march',g_chalk:'g_song',g_paper:'g_march',g_confetti:'g_pop',g_notebook:'g_pop',g_maroon:'g_march',g_sky:'g_dream',g_kraft:'g_song',g_plaid:'g_song',g_bloom:'g_dream',g_owl:'g_pop',g_trophy:'g_march',
+  b_pink:'b_party',b_confetti:'b_hbd_band',b_night:'b_party',b_stripe:'b_hbd_box',b_dots:'b_twinkle',b_frosting:'b_hbd_box',b_sprinkle:'b_hbd_band',b_mint:'b_twinkle',b_galaxy:'b_twinkle',b_rainbow:'b_party',b_star:'b_hbd_band',b_balloon:'b_party'};
+// 행사 맞춤 event types (js/eventkit.js) → mood
+const EVENT_MOOD={wedding:'elegant',church:'calm',company:'bright',birthday:'party',club:'bright',other:'cozy'};
+const CROSSFADE=1;
+function songById(id){return SONGS.find(s=>s.id===id)||null}
+function songForMood(mood,ed){ed=edOk(ed||state.edition);const L=SONGS.filter(s=>s.ed===ed);
+  for(const m of [mood,...(MOOD_NEAR[mood]||MOODS)]){const S=L.find(x=>x.mood===m);if(S)return S}return L[0]||SONGS[0]}
+function songForCfg(cfg,ed){cfg=cfg||state.cfg||{};ed=edOk(cfg.edition||ed||state.edition);let S=null;
+  if(cfg.preset){const x=songById(PRESET_SONG[cfg.preset]);if(x&&x.ed===ed)S=x}
+  let bgS=null;if(!S&&cfg.bg){const P=PRESETS.find(p=>p.bg===cfg.bg&&p.ed===ed);if(P){const x=songById(PRESET_SONG[P.id]);if(x&&x.ed===ed)bgS=x}}
+  if(!S&&MOODS.includes(cfg.mood))S=bgS&&bgS.mood===cfg.mood?bgS:songForMood(cfg.mood,ed);
+  if(!S)S=bgS;
+  if(!S&&cfg.bg)S=songForMood(moodFromColors(cfg),ed);
+  if(!S){const x=songById(PRESET_SONG[ED[ed].first]);S=x&&x.ed===ed?x:songForMood('calm',ed)}
+  return S}
+function songListFor(S){const sib=SONGS.find(x=>x!==S&&x.ed===S.ed&&x.mood===S.mood);return sib?[S,sib]:[S]}
+function musicGraph(a){if(music.comp)return;const comp=a.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;
+  const master=a.createGain();master.gain.value=0.55;const rv=reverb(a,3.2),wet=a.createGain();wet.gain.value=0.42;
+  rv.connect(wet).connect(comp);comp.connect(master).connect(a.destination);
+  try{music.dest=a.createMediaStreamDestination();master.connect(music.dest)}catch(e){music.dest=null}
+  music.comp=comp;music.rv=rv}
+// Fade the playing bus out and a new bus in over `fade` seconds, then schedule the list on the new bus.
+function playList(list,fade){const a=ac();if(!a||!list||!list.length)return false;musicGraph(a);clearTimeout(music.timer);const now=a.currentTime;fade=Math.max(0.05,fade);
+  if(music.bus){const old=music.bus,g=old.gain;try{if(g.cancelScheduledValues)g.cancelScheduledValues(now);g.setValueAtTime(Math.max(0.0001,Math.min(0.9,g.value||0.9)),now);g.linearRampToValueAtTime(0.0001,now+fade)}catch(e){}
+    setTimeout(()=>{try{old.disconnect()}catch(e){}},(fade+0.6)*1000)}
+  const bus=a.createGain();bus.gain.setValueAtTime(0.0001,now);bus.gain.linearRampToValueAtTime(0.9,now+fade);bus.connect(music.comp);bus.connect(music.rv);
+  const first=!music.started;
+  music.started=true;music.ed=list[0].ed;music.key=list[0].id;music.bus=bus;music.idx=0;music.list=list;music.token++;music.fades++;music.lastFade={at:now,fade,from:first?null:music.prev,to:music.key};music.prev=music.key;
+  nextSong(now+(first?0.25:0.08),music.token);return true}
+function startMusic(){if(!ac())return;const S=songForCfg(state.cfg,state.edition);music.hold=null;if(music.started&&music.key===S.id)return;
+  playList(songListFor(S),music.started?CROSSFADE:0.25)}
+const cfgSig=c=>c?[c.edition,c.preset,c.bg,c.mood,c.bgColor,c.bgFx&&c.bgFx.c1].join('|'):'';
+// Called (debounced) after every render: crossfade to the current frame's song. Does nothing until the music has started.
+function musicFollow(){if(!music.started)return false;if(music.hold&&music.hold===cfgSig(state.cfg))return false;music.hold=null;
+  const S=songForCfg(state.cfg,state.edition);if(S.id===music.key)return false;return playList(songListFor(S),CROSSFADE)}
+function musicSoon(){clearTimeout(music.ftimer);music.ftimer=setTimeout(musicFollow,300)}
+function musicPick(S){if(!S||!music.started)return false;music.hold=cfgSig(state.cfg);if(S.id===music.key)return true;return playList(songListFor(S),CROSSFADE)}
+MC.music={MOODS,PRESET_SONG,EVENT_MOOD,
+  forPreset:id=>PRESET_SONG[id]||null,
+  songFor:cfg=>songForCfg(cfg).id,
+  moodOf:cfg=>songForCfg(cfg).mood,
+  moodForEvent:t=>EVENT_MOOD[t]||'cozy',
+  songs:ed=>SONGS.filter(s=>!ed||s.ed===ed).map(s=>({id:s.id,ed:s.ed,name:s.name,mood:s.mood})),
+  // Manual picks hold until the frame (preset/bg/mood) changes; before the first gesture they do nothing.
+  setMood:m=>MOODS.includes(m)?musicPick(songForMood(m,state.edition)):false,
+  play:id=>{const S=songById(id);return S?musicPick(S):false},
+  // follow(): crossfade to state.cfg's song now; follow(cfg): play that cfg's song (e.g. a frame being edited) and hold it while state.cfg stays the same.
+  follow:cfg=>{clearTimeout(music.ftimer);return cfg&&typeof cfg==='object'?musicPick(songForCfg(cfg)):musicFollow()},
+  current:()=>{const S=songById(music.key);return {started:music.started,id:music.key||null,name:S?S.name:null,mood:S?S.mood:null,ed:S?S.ed:null,list:music.list.map(s=>s.id)}}};
 
 /* ================= video recording ================= */
 const rec={mr:null,chunks:[],raf:0,flash:0,mime:''};
@@ -2186,7 +2356,7 @@ function refreshPreviews(){const lay=state.cfg.layout;
 function goFrame(){cancelShooting();show('s-frame');buildTiles();markAll();refreshPreviews()}
 function render(){const c=$('#out');compose(c,state.cfg,images(),{scale:1.5,stickers:state.stickers,active:state.active,bgImg:state.bgImg});
   c.className=state.cfg.layout;
-  ['#stSmall','#stBig','#stRotL','#stRotR','#stFront','#stDup','#stDel'].forEach(s=>$(s).disabled=state.active<0);if(!onScreen('s-edit'))refreshPreviews();savePrefs()}
+  ['#stSmall','#stBig','#stRotL','#stRotR','#stFront','#stDup','#stDel'].forEach(s=>$(s).disabled=state.active<0);if(!onScreen('s-edit'))refreshPreviews();savePrefs();ambSoon();musicSoon()}
 let tileTimer=null;
 function buildTiles(){clearTimeout(tileTimer);tileTimer=setTimeout(()=>{
   const lay=state.cfg.layout,sc=lay==='strip'?0.1:0.07;
@@ -2331,7 +2501,10 @@ function init(){
   $('#qClear').onclick=()=>{state.selected=[];updateSel()};
   const goHome=()=>{cancelShooting();stopCamera();state.stickers=[];state.history=[];state.active=-1;resetShots();show('s-intro')};
   $('#againBtn').onclick=()=>{if(confirmLeave())goHome()};
-  $('#home').onclick=()=>{if(onScreen('s-intro'))return;if(confirmLeave())goHome()};
+  // The top-left logo does the same as the 🏠 홈으로 button: back to the home (edition picker).
+  $('#home').onclick=()=>$('#edBtn').click();
+  $('#home').setAttribute('role','button');$('#home').tabIndex=0;
+  $('#home').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#edBtn').click()}});
   // editor inputs
   bindSeg('#layoutSeg',v=>{state.cfg.layout=v;buildTiles();render()});
   bindSeg('#filterSeg',v=>{state.cfg.filter=v;markAll();render()});
@@ -2387,7 +2560,7 @@ function init(){
   const routed=!getId&&MC.hooks.route.some(f=>{try{return f(new URLSearchParams(location.search))}catch(e){console.warn(e);return false}});
   if(!getId&&!routed)runLoading();
   if(!getId){const kick=()=>{if(onScreen('s-edition'))return;startMusic();removeEventListener('pointerdown',kick,true);removeEventListener('keydown',kick,true)};addEventListener('pointerdown',kick,true);addEventListener('keydown',kick,true)}
-  window.__merrycut={ED,NY_DEFAULT,EDS,EDDEF,ART_ED,ART_NAMES,SEASONS,seasonInfo,edOrder,orderEdCards,bdayTexts,gradYear,edOk,edName,LIGHT_BGS,scheduleSong,music,setEdition,forEd,loadCfg,dateStr,startMusic,openShare,startReceive,startRec,stopRec,SONGS,CHORDS,hz,parseSeq,goFrame,refreshPreviews,state,compose,getLayout,PRESETS,BGS,TOPS,CORNERS,BOTTOMS,BORDERS,TITLE_FONTS,DATE_FMTS,cfgFromPreset,goEditor,render,buildTiles,setBg,applyPreset};
+  window.__merrycut={ED,MOODS,PRESET_SONG,EVENT_MOOD,songForCfg,songForMood,songListFor,playList,musicFollow,amb,ambAuto,NY_DEFAULT,EDS,EDDEF,ART_ED,ART_NAMES,SEASONS,seasonInfo,edOrder,orderEdCards,bdayTexts,gradYear,edOk,edName,LIGHT_BGS,scheduleSong,music,setEdition,forEd,loadCfg,dateStr,startMusic,openShare,startReceive,startRec,stopRec,SONGS,CHORDS,hz,parseSeq,goFrame,refreshPreviews,state,compose,getLayout,PRESETS,BGS,TOPS,CORNERS,BOTTOMS,BORDERS,TITLE_FONTS,DATE_FMTS,cfgFromPreset,goEditor,render,buildTiles,setBg,applyPreset};
 }
 function boot(){const go=()=>{init();MC._ready=true;const cbs=MC._readyCbs.splice(0);cbs.forEach(f=>{try{f()}catch(e){console.warn(e)}})};if(MC._extDone)go();else{MC._init=go;setTimeout(()=>{if(MC._init){MC._init=null;go()}},4000)}}
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(boot,boot);
@@ -2399,6 +2572,7 @@ function boot(){const go=()=>{init();MC._ready=true;const cbs=MC._readyCbs.splic
 <script src="js/auth.js"></script>
 <script src="js/billing.js"></script>
 <script src="js/studio.js"></script>
+<script src="js/frametab.js"></script>
 <script src="js/event.js"></script>
 <script src="js/gallery.js"></script>
 <script src="js/duo.js"></script>

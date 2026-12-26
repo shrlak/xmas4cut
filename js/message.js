@@ -772,10 +772,7 @@
   MC.onReady(() => {
     injectCSS();
     renderSlot();
-    if (!GUEST && MC.shell && typeof MC.shell.addHomeCard === 'function') {
-      try { MC.shell.addHomeCard({ id: 'message', icon: '💌', title: '사진 속 메시지', desc: 'QR을 찍으면 목소리나 영상 편지가 나와요. 선물용으로 좋아요.', order: 45, onClick: () => openModal() }); }
-      catch (e) { /* ignore */ }
-    }
+    // No home card: 사진 속 메시지 is added from the editor (#slotEdit box); its list lives in 설정 > 사진 속 메시지.
     buildSettings();
     const b = B();
     if (b && typeof b.onUser === 'function') {

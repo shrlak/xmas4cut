@@ -758,6 +758,13 @@ body.duo-guest #timerSeg{pointer-events:none;opacity:.6}
   }, true);
 
   MC.onReady(() => {
+    // 함께 tab (친구와 group) when the app shell is loaded; else a button in #slotIntro as before
+    const S = MC.shell;
+    if (S && typeof S.addHomeCard === 'function') {
+      injectCSS();
+      try { S.addHomeCard({ id: 'duo', tab: 'together', group: 'friends', order: 1, icon: '👯', title: '멀리 있는 친구와 같이 찍기', desc: '코드 하나로 두 카메라를 한 프레임에 담아요', onClick: () => openModal('choose') }); return; }
+      catch (e) { /* fall back below */ }
+    }
     const slot = $('#slotIntro');
     if (!slot) return;
     injectCSS();

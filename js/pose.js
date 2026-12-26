@@ -220,8 +220,10 @@
       if (cnt) mo.observe(cnt, { childList: true, characterData: true, subtree: true });
       if (lab) mo.observe(lab, { childList: true, characterData: true, subtree: true });
     } catch (e) { /* ignore */ }
+    // With the app shell the switch lives in 설정 > 촬영 (the camera panel links there); without it, a checkbox here.
+    const hasShell = !!(MC.shell && typeof MC.shell.addShootOption === 'function');
     const slotCam = $('#slotCam');
-    if (slotCam) slotCam.appendChild(el('div', { class: 'mcx-cam' }, [checkRow('포즈 가이드', 'mcpCamChk')]));
+    if (slotCam && !hasShell) slotCam.appendChild(el('div', { class: 'mcx-cam' }, [checkRow('포즈 가이드', 'mcpCamChk')]));
     grid = el('ul', { class: 'mcp-grid', role: 'img' });
     addShootOption('포즈 가이드', el('div', null, [
       checkRow('카운트다운 동안 포즈를 알려 줘요', 'mcpOptChk'),
@@ -231,21 +233,10 @@
       grid,
       el('div', { class: 'small', text: '금색 테두리는 지금 에디션에만 있는 포즈예요.' })
     ]));
-    try {
-      if (MC.shell && typeof MC.shell.addHomeCard === 'function') {
-        homeCard = MC.shell.addHomeCard({
-          id: 'pose', icon: '🙆', title: '포즈 가이드', desc: homeDesc(), order: 41,
-          onClick: () => {
-            if (!P.on) setOn(true);
-            toast('포즈 가이드가 켜져 있어요. 카운트다운 동안 포즈를 알려 줘요');
-            const sb = $('#startBtn'); if (sb) sb.click(); else if (MC.goFrame) MC.goFrame();
-          }
-        });
-      }
-    } catch (e) { console.warn('[pose] home card', e); }
+    // No home card: 포즈 가이드 is switched in 설정 > 촬영.
     syncUI();
   });
-  MC.hooks.onShow.push((id) => { if (id === 's-shootopts') drawGrid(); });
+  MC.hooks.onShow.push((id) => { if (id === 's-shootopts' || id === 's-settings') drawGrid(); });
 
   MC.pose = { on: () => P.on, setOn, order: () => P.order, setOrder, list, forShot, svg, _t: { update, POSES, SEQ } };
 })();

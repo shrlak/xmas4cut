@@ -159,7 +159,7 @@
     fails: 0, recT: null, el: {}, slide: { on: false, i: -1, t: null, pend: [], fs: false },
     lbIdx: -1, wake: null, bgCache: { img: null, data: null },
   };
-  let hostBtn = null;
+  let hostBtn = null, hostCard = null;
   let photoNo = 0;
 
   function hostURL() {
@@ -256,6 +256,7 @@
     if (H.el.slideBtn) H.el.slideBtn.disabled = n === 0;
     if (H.el.saveAll) H.el.saveAll.disabled = n === 0;
     if (hostBtn) hostBtn.textContent = H.peer ? '📲 손님 폰 갤러리 열기 (' + n + '장)' : '📲 손님 폰으로 찍기';
+    if (hostCard) try { hostCard.update(H.peer ? { title: '손님 폰 갤러리 열기', desc: '받은 사진 ' + n + '장 · 다시 열어 QR을 보여 줘요', badge: '열려 있어요' } : { title: '손님 폰으로 찍기', desc: 'QR 하나로 손님 사진이 이 화면에 모여요', badge: '' }); } catch (e) { /* ignore */ }
   }
 
   async function openGallery() {
@@ -838,6 +839,12 @@
   MC.onReady(() => {
     injectCSS();
     if (G.on) { guestStart(); return; }
+    // 함께 tab (행사 group) when the app shell is loaded; else a button in #slotIntro as before
+    const S = MC.shell;
+    if (S && typeof S.addHomeCard === 'function') {
+      try { hostCard = S.addHomeCard({ id: 'guests', tab: 'together', group: 'event', order: 1, icon: '📲', title: '손님 폰으로 찍기', desc: 'QR 하나로 손님 사진이 이 화면에 모여요', onClick: () => openGallery() }); return; }
+      catch (e) { hostCard = null; }
+    }
     const slot = $('#slotIntro');
     if (!slot) return;
     hostBtn = h('button', { class: 'secondary mcg-hostbtn', text: '📲 손님 폰으로 찍기', onclick: () => openGallery() });

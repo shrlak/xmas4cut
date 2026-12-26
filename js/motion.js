@@ -497,8 +497,11 @@
     (document.head || document.body).appendChild(st);
     M.timer = setInterval(tick, 1000 / FPS);
 
+    // With the app shell the switch lives in 설정 > 촬영 (the camera panel has a "⚙︎ 촬영 옵션" link and a one-line summary);
+    // without it, a checkbox in the camera panel as before.
+    const hasShell = !!(MC.shell && typeof MC.shell.addShootOption === 'function');
     const slotCam = $('#slotCam');
-    if (slotCam) slotCam.appendChild(el('div', { class: 'mcx-cam' }, [checkRow('움직이는 네컷 (컷마다 2초)', 'mcmCamChk')]));
+    if (slotCam && !hasShell) slotCam.appendChild(el('div', { class: 'mcx-cam' }, [checkRow('움직이는 네컷 (컷마다 2초)', 'mcmCamChk')]));
 
     const slotEdit = $('#slotEdit');
     if (slotEdit) {
@@ -513,18 +516,7 @@
       el('div', { class: 'small', text: '꾸미기 화면에서 GIF나 짧은 라이브 영상으로 저장해요. 영상은 이 기기 안에만 있어요.' })
     ]));
 
-    try {
-      if (MC.shell && typeof MC.shell.addHomeCard === 'function') {
-        homeCard = MC.shell.addHomeCard({
-          id: 'motion', icon: '🎞️', title: '움직이는 네컷', badge: 'NEW', desc: homeDesc(), order: 40,
-          onClick: () => {
-            if (!M.on) setOn(true);
-            toast('움직이는 네컷이 켜져 있어요. 다 찍고 꾸미기 화면에서 GIF로 저장해요');
-            const sb = $('#startBtn'); if (sb) sb.click(); else if (MC.goFrame) MC.goFrame();
-          }
-        });
-      }
-    } catch (e) { console.warn('[motion] home card', e); }
+    // No home card: 움직이는 네컷 is saved from the editor (#slotEdit) and switched in 설정 > 촬영.
   });
   MC.hooks.onEditor.push(syncEditorBtn);
   MC.hooks.onShow.push((id) => { if (id !== 's-edit' && ui && !ui.m.hidden) closeModal(); if (id === 's-edit') syncEditorBtn(); });

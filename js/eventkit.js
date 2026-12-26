@@ -280,7 +280,8 @@ function buildCfg(spec, overlay) {
     top: [], corner: 'none', bottom: 'none', border: 'none', borderColor: spec.accent,
     titleText: spec.name.slice(0, 22), titleFont: fonts.some((f) => f.id === T.font) ? T.font : base.titleFont,
     titleColor: col.title, textColor: col.text, message: spec.phrase.slice(0, 28), dateOn: false,
-    brandText: brandLine(spec), brandOn: !!brandLine(spec), filter: base.filter || 'none'
+    brandText: brandLine(spec), brandOn: !!brandLine(spec), filter: base.filter || 'none',
+    mood: MC.music && MC.music.moodForEvent ? MC.music.moodForEvent(spec.type) : ''   // background music by event type
   });
   const ss = SLOT_STYLE[spec.type] || {};
   if (ss.slotRadius != null) cfg.slotRadius = ss.slotRadius;
@@ -1246,28 +1247,49 @@ function wireCapture() {
     if (id !== 's-edit') clearTimeout(capT);
     if (id !== 's-album') document.body.classList.remove('mcek-guest');
     if (id !== 's-evalbum') { revoke(); }
-    if (id === 's-intro') refreshHome();
+    if (id === 's-intro' || id === 's-together') refreshHome();
   });
   setInterval(pollGuests, 2000);
 }
 
-/* ================= home card + settings ================= */
-let card = null, setBox = null;
+/* ================= entries: 함께 tab (행사 group) ================= */
+// With js/shell.js: two cards in 함께 > 행사 — 행사 맞춤 (my events + wizard) and 행사 앨범 (only once an event exists).
+// Without the shell's tab option (older shell): one home card and a 설정 section, as before.
+let card = null, albumCard = null, setBox = null, tabbedShell = false;
 function cardDesc() {
   const ev = activeEv();
   return ev ? `"${ev.name}" 앨범에 모으는 중이에요` : '결혼식·교회·회사 행사 프레임과 공유 앨범';
 }
+function albumEv() { return activeEv() || store.events[0] || null; }
+function albumDesc() {
+  const ev = albumEv();
+  if (!ev) return '';
+  return activeEv() ? `"${ev.name}" 사진을 모으고 있어요` : `"${ev.name}" 사진을 모아 보고 내려받아요`;
+}
 function refreshHome() {
-  try { if (card && card.update) card.update({ desc: cardDesc(), badge: activeEv() ? '모으는 중' : '' }); } catch (e) { /* ignore */ }
+  try { if (card && card.update) card.update(tabbed() ? { desc: activeEv() ? cardDesc() : '행사 종류에 맞춘 로고·문구 프레임을 만들어요' } : { desc: cardDesc(), badge: activeEv() ? '모으는 중' : '' }); } catch (e) { /* ignore */ }
+  try { if (albumCard && albumCard.update) albumCard.update({ desc: albumDesc(), badge: activeEv() ? '모으는 중' : '' }); } catch (e) { /* ignore */ }
   drawSettings();
 }
+const tabbed = () => tabbedShell;
 function addEntry() {
   const S = MC.shell;
-  if (S && typeof S.addHomeCard === 'function') {
-    try { card = S.addHomeCard({ id: 'eventkit', icon: '💐', title: '행사 맞춤', desc: cardDesc(), badge: activeEv() ? '모으는 중' : '', order: 12, label: '행사 맞춤: 행사 프레임과 공유 앨범 만들기', onClick: () => (activeEv() ? openAlbum(activeEv().id) : openKit()) }); }
-    catch (e) { console.warn('[eventkit] home card', e); }
+  if (!S || typeof S.addHomeCard !== 'function') return;
+  // the shell with tabs exposes openSettings(); its addHomeCard takes {tab, group}
+  tabbedShell = typeof S.openSettings === 'function';
+  if (tabbedShell) {
+    try {
+      card = S.addHomeCard({ id: 'eventkit', tab: 'together', group: 'event', order: 3, icon: '💐', title: '행사 맞춤', desc: '행사 종류에 맞춘 로고·문구 프레임을 만들어요',
+        label: '행사 맞춤: 행사 프레임과 공유 앨범 만들기', onClick: () => openKit() });
+      albumCard = S.addHomeCard({ id: 'evalbum', tab: 'together', group: 'event', order: 4, icon: '🖼️', title: '행사 앨범', desc: albumDesc(),
+        when: () => store.events.length > 0, onClick: () => { const ev = albumEv(); if (ev) openAlbum(ev.id); else openKit(); } });
+    } catch (e) { console.warn('[eventkit] cards', e); }
+    refreshHome();
+    return;
   }
-  if (S && typeof S.addSettingsSection === 'function') {
+  try { card = S.addHomeCard({ id: 'eventkit', icon: '💐', title: '행사 맞춤', desc: cardDesc(), badge: activeEv() ? '모으는 중' : '', order: 12, label: '행사 맞춤: 행사 프레임과 공유 앨범 만들기', onClick: () => (activeEv() ? openAlbum(activeEv().id) : openKit()) }); }
+  catch (e) { console.warn('[eventkit] home card', e); }
+  if (typeof S.addSettingsSection === 'function') {
     setBox = h('div');
     try { S.addSettingsSection('행사 맞춤', setBox); } catch (e) { setBox = null; }
     drawSettings();

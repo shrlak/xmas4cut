@@ -156,10 +156,24 @@ function applyEvent() {
     if (!tickTimer) tickTimer = setInterval(tick, 1000);
   } else {
     remove(badge); hideOver();
-    if (!entryBtn) entryBtn = h('button', { class: 'secondary mcev-entry', type: 'button', text: '🔒 행사 모드', onclick: onEntry });
-    if (slotI && entryBtn.parentNode !== slotI) slotI.appendChild(entryBtn);
+    if (!shellEntry()) {
+      if (!entryBtn) entryBtn = h('button', { class: 'secondary mcev-entry', type: 'button', text: '🔒 행사 모드', onclick: onEntry });
+      if (slotI && entryBtn.parentNode !== slotI) slotI.appendChild(entryBtn);
+    }
     if (tickTimer) { clearInterval(tickTimer); tickTimer = null }
   }
+}
+
+// The entry lives in the app shell's 함께 tab (행사 group) when js/shell.js is loaded; the shell hides it in 행사 모드.
+let evCard = null;
+function shellEntry() {
+  const S = MC.shell;
+  if (!S || typeof S.addHomeCard !== 'function') return false;
+  if (!evCard) {
+    try { evCard = S.addHomeCard({ id: 'event', tab: 'together', group: 'event', order: 2, icon: '🔒', title: '행사 모드', desc: 'PIN으로 잠그고 손님을 차례로 맞아요', onClick: onEntry }); }
+    catch (e) { evCard = null; return false; }
+  }
+  return true;
 }
 
 // With 프레임 고정 on, every guest starts from the frame saved at setup.
