@@ -248,8 +248,8 @@
     .edcard canvas{height:min(40vh,300px)}
     .edcard b{font-size:19px}.edcard span{font-size:12px;line-height:1.35}
     .edlogo{font-size:clamp(40px,13vw,64px)!important}
-    .thumbs{gap:5px;margin-top:12px;flex-wrap:nowrap}.thumbs .t{width:calc((100vw - 70px)/8);height:auto;aspect-ratio:4/3}
-    #shootBtn{position:sticky;bottom:12px;z-index:5;box-shadow:0 6px 0 #7a0f19,0 10px 30px rgba(0,0,0,.55)}
+    .thumbs{gap:5px;margin-top:12px;flex-wrap:nowrap}.thumbs .t{flex:1 1 0;min-width:0;width:auto;height:auto;aspect-ratio:4/3}
+    #shootBtn,#goShootBtn{position:sticky;bottom:12px;z-index:5;box-shadow:0 6px 0 #7a0f19,0 10px 30px rgba(0,0,0,.55)}
   }
   body.no-fs #fsBtn{display:none}
   @media (prefers-reduced-motion:reduce){.count.pop,.flash.on{animation:none}}
