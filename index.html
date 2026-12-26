@@ -57,6 +57,7 @@
   .edq{font-size:24px;color:var(--gold);margin:26px 0 18px}
   .edcards{display:flex;gap:28px;justify-content:center;flex-wrap:wrap}
   .edcard{background:var(--panel);border:2px solid var(--line);border-radius:24px;padding:20px 30px 18px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(330px,44vw);box-sizing:border-box;text-align:center;transition:transform .15s,border-color .15s;font:inherit}
+  .ext-slot:empty{display:none}
   .edcard:focus{outline:none}
   .edcard:hover,.edcard:focus-visible{transform:translateY(-4px);border-color:var(--gold)}
   .edcard canvas{max-width:100%}
@@ -261,6 +262,7 @@
   <header>
     <div class="logo" id="home" title="처음으로"><span id="logoName">Moment Cut</span> <small id="logoSmall">크리스마스 · 설날 네컷</small></div>
     <div class="hdr-btns">
+      <span class="ext-slot" id="slotHeader"></span>
       <button class="iconbtn" id="edBtn" title="처음 화면으로 돌아가기">🏠 홈으로</button>
       <button class="iconbtn" id="fsBtn" title="전체 화면">⛶ 전체 화면</button>
     </div>
@@ -295,6 +297,7 @@
         <div class="row">
           <button class="primary" id="startBtn">📸 프레임 고르고 시작하기</button>
         </div>
+        <div class="ext-slot" id="slotIntro"></div>
         <div class="msg" id="camMsg"></div>
         <div class="row" id="demoRow" style="display:none;margin-top:10px">
           <button class="secondary" id="retryBtn">카메라 다시 시도</button>
@@ -350,6 +353,7 @@
           <label class="check"><input type="checkbox" id="mirrorChk" checked> 거울처럼 좌우반전</label>
           <label class="check"><input type="checkbox" id="guideChk"> 구도 안내선</label>
           <label class="check"><input type="checkbox" id="soundChk" checked> 카운트다운 소리</label>
+          <div class="ext-slot" id="slotCam"></div>
           <button class="primary" id="shootBtn">촬영 시작</button>
           <div class="hint" id="camHint"></div>
         </div>
@@ -466,6 +470,7 @@
             <button class="secondary" id="rawBtn">원본 8장 저장</button>
             <button class="secondary" id="resetBtn">꾸미기 초기화</button>
             <button class="secondary" id="againBtn">처음부터 다시</button>
+            <div class="ext-slot" id="slotEdit"></div>
           </div>
         </div>
       </div>
@@ -505,6 +510,14 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 
 /* ================= data ================= */
 const SHOTS = 8;
+// Extension API for js/*.js modules. Hooks are optional; the core works without them.
+const MC=window.MC={hooks:{capture:null,recSource:null,afterShot:[],onShow:[],onReset:[],onEditor:[],compose:[],route:[]},
+  PUBLIC_URL:'https://shrlak.github.io/xmas4cut/',
+  entitled:async()=>true,requirePro:async()=>true,
+  _ready:false,_readyCbs:[],onReady(fn){if(this._ready){try{fn()}catch(e){console.warn(e)}}else this._readyCbs.push(fn)},
+  _extDone:false,_init:null,_extLoaded(){this._extDone=true;if(this._init){const f=this._init;this._init=null;f()}}};
+function runHooks(name,...a){for(const f of MC.hooks[name]){try{f(...a)}catch(e){console.warn('hook',name,e)}}}
+function appBase(){return /^https?:$/.test(location.protocol)?location.origin+location.pathname:MC.PUBLIC_URL}
 const FILTERS=[
   {id:'none',name:'원본',p:null,css:'none'},
   {id:'soft',name:'뽀샤시',p:{b:16,c:0.88,s:1.06,rm:1.02,gm:1,bm:1.01,lift:10},css:'brightness(1.1) contrast(.9) saturate(1.05)'},
@@ -574,7 +587,7 @@ function savePrefs(){try{localStorage.setItem('merrycut:v1',JSON.stringify({time
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),2300)}
-function show(id){$$('.screen').forEach(s=>s.classList.toggle('active',s.id===id));window.scrollTo(0,0)}
+function show(id){$$('.screen').forEach(s=>s.classList.toggle('active',s.id===id));window.scrollTo(0,0);runHooks('onShow',id)}
 function onScreen(id){return $('#'+id).classList.contains('active')}
 function rr(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 const pad=(n)=>String(n).padStart(2,'0');
@@ -723,7 +736,8 @@ function startRec(){stopRec(false);if(!window.MediaRecorder)return;const v=$('#v
   const draw=()=>{const vw=v.videoWidth||1280,vh=v.videoHeight||960,r=Math.max(720/vw,540/vh),w=vw*r,h=vh*r;
     x.save();x.fillStyle='#000';x.fillRect(0,0,720,540);if(state.mirror){x.translate(720,0);x.scale(-1,1)}
     try{x.filter=(FILTERS.find(f=>f.id===state.cfg.filter)||FILTERS[0]).css}catch(e){}
-    try{x.drawImage(v,(720-w)/2,(540-h)/2,w,h)}catch(e){}x.restore();x.filter='none';
+    const rs=MC.hooks.recSource&&MC.hooks.recSource();if(rs){x.restore();x.save();try{x.filter=(FILTERS.find(f=>f.id===state.cfg.filter)||FILTERS[0]).css}catch(e){}try{x.drawImage(rs,0,0,720,540)}catch(e){}}
+    else{try{x.drawImage(v,(720-w)/2,(540-h)/2,w,h)}catch(e){}}x.restore();x.filter='none';
     const cnt=$('#count').textContent;if(cnt&&cnt.length<=2){x.save();x.font="bold 170px 'Jua', sans-serif";x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.shadowColor='rgba(0,0,0,.5)';x.shadowBlur=24;x.fillText(cnt,360,280);x.restore()}
     x.save();x.font="16px 'Jua', sans-serif";x.fillStyle='rgba(255,255,255,.85)';x.fillText($('#shotLabel').textContent,18,32);x.textAlign='right';x.font="22px 'Mountains of Christmas', cursive";x.fillText(ED[state.edition].logo,702,522);x.restore();
     if(rec.flash>0){x.fillStyle=`rgba(255,255,255,${rec.flash})`;x.fillRect(0,0,720,540);rec.flash=Math.max(0,rec.flash-0.08)}
@@ -749,8 +763,8 @@ async function iceServers(){return [
   {urls:'turns:global.relay.metered.ca:443?transport=tcp',username:METERED_USER,credential:METERED_PASS}]}
 async function makePeer(){return new Peer({debug:0,config:{iceServers:await iceServers(),iceCandidatePoolSize:4}})}
 function shareStatus(t){$('#shareStatus').textContent=t}
-function receiveURL(id){return location.origin+location.pathname+'?get='+encodeURIComponent(id)+'&ed='+state.edition}
-function drawQR(text){const q=qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount(),c=$('#qr'),x=c.getContext('2d'),q4=4,cell=Math.floor(c.width/(n+q4*2)),off=Math.floor((c.width-cell*n)/2);
+function receiveURL(id){return appBase()+'?get='+encodeURIComponent(id)+'&ed='+state.edition}
+function drawQR(text,canvas){const q=qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount(),c=canvas||$('#qr'),x=c.getContext('2d'),q4=4,cell=Math.floor(c.width/(n+q4*2)),off=Math.floor((c.width-cell*n)/2);
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#111';for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(off+k*cell,off+r*cell,cell,cell)}
 async function buildFiles(){const c=exportCanvas();const photo=await new Promise(r=>c.toBlob(r,'image/png'));const st=stamp();const files=[];
   if(photo)files.push({name:`momentcut-${st}.png`,type:'image/png',blob:photo});
@@ -1244,6 +1258,7 @@ function compose(canvas,cfg,images,{scale=1,stickers=[],active=-1,bgImg=null}={}
   const line=[String(cfg.message||'').trim(),cfg.dateOn?dateStr(cfg.dateFmt):''].filter(Boolean).join('  ·  ');
   if(line){ctx.fillStyle=cfg.textColor;fitFont(ctx,"{s}px 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif",18*k,line,maxW);ctx.fillText(line,cx,f.y+f.h*(title?ty[1]:ty[0]))}
   if(cfg.brandOn){ctx.fillStyle=cfg.textColor;ctx.globalAlpha=0.6;ctx.font=`${10*k}px 'Jua', sans-serif`;ctx.fillText(spacedBrand(String(cfg.brandText??'').trim()||(ED[cfg.edition]||ED.xmas).brand),cx,f.y+f.h*ty[2]);ctx.globalAlpha=1}
+  for(const f of MC.hooks.compose){try{ctx.save();f(ctx,L,cfg,{scale});ctx.restore()}catch(e){console.warn('compose hook',e);ctx.restore()}}
   stickers.forEach((st,i)=>{ctx.save();ctx.translate(st.x*L.W,st.y*L.H);ctx.rotate(st.r||0);ctx.textAlign='center';ctx.textBaseline='middle';
     if(st.t==='text'){ctx.font=`${st.s}px 'Jua', 'Apple SD Gothic Neo', sans-serif`;ctx.lineWidth=st.s*0.14;ctx.strokeStyle=lum(st.c)>0.55?'rgba(0,0,0,.45)':'rgba(255,255,255,.9)';ctx.lineJoin='round';ctx.strokeText(st.e,0,0);ctx.fillStyle=st.c;ctx.fillText(st.e,0,0)}
     else if(st.a){if(ART[st.a])ART[st.a](ctx,st.s)}
@@ -1294,7 +1309,7 @@ async function openCamera(demo,deviceId){
     $('#demoRow').style.display='flex';if(!onScreen('s-intro'))show('s-intro')}
 }
 function stopCamera(){if(state.stream){state.stream.getTracks().forEach(t=>t.stop());state.stream=null}state.demo=false}
-function resetShots(){state.videoBlob=null;state.shots=[];state.selected=[];state.retake=-1;filterCache.clear();renderThumbs();setCamIdle()}
+function resetShots(){state.videoBlob=null;state.shots=[];state.selected=[];state.retake=-1;filterCache.clear();renderThumbs();setCamIdle();runHooks('onReset')}
 function setCamIdle(){$('#shotLabel').textContent=state.retake>=0?`${state.retake+1}번 컷을 다시 찍어요`:'준비되면 촬영 버튼을 눌러요';
   $('#shootBtn').disabled=false;$('#shootBtn').textContent=state.retake>=0?`${state.retake+1}번 컷 다시 찍기`:'촬영 시작'}
 function thumbURL(c,w=320){const t=document.createElement('canvas');t.width=w;t.height=Math.round(w*c.height/c.width);t.getContext('2d').drawImage(c,0,0,t.width,t.height);return t.toDataURL('image/jpeg',0.8)}
@@ -1303,7 +1318,8 @@ function renderThumbs(){const box=$('#thumbs');box.innerHTML='';for(let i=0;i<SH
   if(state.shots[i]){const im=new Image();im.src=thumbOf(state.shots[i]);d.appendChild(im);d.style.borderStyle='solid'}
   if(i===state.retake)d.style.borderColor='var(--gold)';box.appendChild(d)}
   $('#changeFrameBtn').disabled=state.shooting;refreshPreviews()}
-function capture(){const v=$('#video');const vw=v.videoWidth||1280,vh=v.videoHeight||960;let sw=vw,sh=vw*3/4;if(sh>vh){sh=vh;sw=vh*4/3}
+function capture(){if(MC.hooks.capture){try{const hc=MC.hooks.capture();if(hc)return hc}catch(e){console.warn(e)}}return captureVideo($('#video'))}
+function captureVideo(v){const vw=v.videoWidth||1280,vh=v.videoHeight||960;let sw=vw,sh=vw*3/4;if(sh>vh){sh=vh;sw=vh*4/3}
   const w=Math.round(Math.min(sw,1600)),h=Math.round(w*3/4),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
   if(state.mirror){x.translate(w,0);x.scale(-1,1)}x.drawImage(v,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,w,h);return c}
 async function countdown(){const cnt=$('#count');
@@ -1317,10 +1333,10 @@ async function shootAll(){
   state.shooting=true;resetShots();startRec();$('#changeFrameBtn').disabled=true;$('#shootBtn').disabled=true;$('#shootBtn').textContent='촬영 중…';
   for(let i=0;i<SHOTS;i++){
     $('#shotLabel').textContent=`${i+1} / ${SHOTS}`;await countdown();if(!state.shooting)return;
-    flash();state.shots.push(capture());renderThumbs();await sleep(state.timer===0?250:700);if(!state.shooting)return}
+    flash();state.shots.push(capture());runHooks('afterShot',state.shots.length-1,state.shots[state.shots.length-1]);renderThumbs();await sleep(state.timer===0?250:700);if(!state.shooting)return}
   state.shooting=false;$('#changeFrameBtn').disabled=false;$('#shotLabel').textContent='촬영 끝!';await sleep(500);await stopRec(true);goSelect()}
 async function shootOne(i){state.shooting=true;$('#shootBtn').disabled=true;$('#shotLabel').textContent=`${i+1}번 컷`;
-  await countdown();if(!state.shooting)return;flash();state.shots[i]=capture();clearCacheFor(i);renderThumbs();await sleep(500);
+  await countdown();if(!state.shooting)return;flash();state.shots[i]=capture();runHooks('afterShot',i,state.shots[i]);clearCacheFor(i);renderThumbs();await sleep(500);
   state.shooting=false;state.retake=-1;goSelect()}
 function cancelShooting(){if(state.shooting&&state.retake<0)stopRec(false);state.shooting=false;$('#changeFrameBtn').disabled=false;if(state.manualResolve)state.manualResolve();$('#count').textContent='';$('#count').classList.remove('small')}
 
@@ -1403,7 +1419,7 @@ function buildOrder(){const box=$('#order');box.innerHTML='';state.selected.forE
   const im=new Image();im.src=thumbOf(state.shots[si]);b.appendChild(im);const sp=document.createElement('span');sp.textContent=pos+1;b.appendChild(sp);
   if(pos===state.orderPick)b.classList.add('pickd');
   b.onclick=()=>{if(state.orderPick<0){state.orderPick=pos}else{const a=state.orderPick;[state.selected[a],state.selected[pos]]=[state.selected[pos],state.selected[a]];state.orderPick=-1;render()}buildOrder()};box.appendChild(b)})}
-function goEditor(){show('s-edit');state.active=-1;state.orderPick=-1;buildTiles();buildOrder();render()}
+function goEditor(){show('s-edit');state.active=-1;state.orderPick=-1;buildTiles();buildOrder();render();runHooks('onEditor')}
 function chips(sel,list,onPick){$(sel).innerHTML=list.map(o=>`<button data-v="${o.id}">${o.name}</button>`).join('');
   $$(sel+' button').forEach(b=>b.onclick=()=>{onPick(b.dataset.v);state.cfg.preset='';markAll();render()})}
 
@@ -1446,6 +1462,10 @@ function bindSeg(sel,fn){$$(sel+' button').forEach(b=>b.onclick=()=>{$$(sel+' bu
 function camHint(){$('#camHint').innerHTML=state.timer===0?(IS_TOUCH?'수동 모드: 화면을 한 번 누를 때마다 한 장씩 찍어요.':'수동 모드: 한 장씩 <kbd>Space</kbd>나 화면을 눌러 찍어요. <kbd>Esc</kbd>로 멈춰요.'):'8장을 연속으로 찍은 뒤 마음에 드는 4장을 골라요. <kbd>Space</kbd>로도 시작하고, <kbd>Esc</kbd>로 멈춰요.'}
 function confirmLeave(){return !state.shots.length||window.confirm('찍은 사진이 사라져요. 처음으로 갈까요?')}
 function init(){
+  Object.assign(MC,{state,ED,$,$$,show,onScreen,toast,sleep,stamp,compose,getLayout,exportCanvas,buildFiles,images,filtered,clearCacheFor,
+    makePeer,iceServers,drawQR,appBase,saveBlob,download,openCamera,stopCamera,resetShots,renderThumbs,refreshPreviews,captureVideo,shootAll,cancelShooting,
+    goFrame,goSelect,goEditor,goEditionPicker,setEdition,render,markAll,buildTiles,cfgFromPreset,applyPreset,savePrefs,loadCfg,startMusic,startRec,stopRec,
+    beep,flash,countdown,confirmLeave,printImg,openShare,PRESETS,BGS,IS_TOUCH,SHOTS,LIGHT_BGS,TITLE_FONTS,FILTERS});
   loadPrefs();
   $('#filterSeg').innerHTML=FILTERS.map(f=>`<button data-v="${f.id}">${f.name}</button>`).join('');
   $('#camFilterSeg').innerHTML=FILTERS.map(f=>`<button data-v="${f.id}">${f.name}</button>`).join('');
@@ -1531,12 +1551,21 @@ function init(){
   const getId=new URLSearchParams(location.search).get('get');
   if(getId){$('#edBtn').style.display='none';const re=new URLSearchParams(location.search).get('ed')==='ny'?'ny':'xmas';state.edition=re;document.body.classList.toggle('ed-ny',re==='ny');
     $('#logoName').textContent=ED[re].logo;$('#logoSmall').textContent=ED[re].small;$('.recv h2').textContent=ED[re].logo;startReceive(getId)}
-  else{runLoading()}
+  const routed=!getId&&MC.hooks.route.some(f=>{try{return f(new URLSearchParams(location.search))}catch(e){console.warn(e);return false}});
+  if(!getId&&!routed)runLoading();
   if(!getId){const kick=()=>{if(onScreen('s-edition'))return;startMusic();removeEventListener('pointerdown',kick,true);removeEventListener('keydown',kick,true)};addEventListener('pointerdown',kick,true);addEventListener('keydown',kick,true)}
   window.__merrycut={ED,NY_DEFAULT,setEdition,forEd,loadCfg,dateStr,startMusic,openShare,startReceive,startRec,stopRec,SONGS,CHORDS,hz,parseSeq,goFrame,refreshPreviews,state,compose,getLayout,PRESETS,BGS,TOPS,CORNERS,BOTTOMS,BORDERS,TITLE_FONTS,DATE_FMTS,cfgFromPreset,goEditor,render,buildTiles,setBg,applyPreset};
 }
-(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(init,init);
+function boot(){const go=()=>{init();MC._ready=true;const cbs=MC._readyCbs.splice(0);cbs.forEach(f=>{try{f()}catch(e){console.warn(e)}})};if(MC._extDone)go();else{MC._init=go;setTimeout(()=>{if(MC._init){MC._init=null;go()}},4000)}}
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(boot,boot);
 })();
 </script>
+<script src="js/config.js"></script>
+<script src="js/billing.js"></script>
+<script src="js/studio.js"></script>
+<script src="js/event.js"></script>
+<script src="js/gallery.js"></script>
+<script src="js/duo.js"></script>
+<script>window.MC&&window.MC._extLoaded()</script>
 </body>
 </html>
