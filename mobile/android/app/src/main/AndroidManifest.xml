@@ -18,6 +18,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 로그인 콜백 딥링크: momentcut://auth/callback (Supabase OAuth → @capacitor/app 'appUrlOpen', js/auth.js) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="momentcut" android:host="auth" android:path="/callback" />
+            </intent-filter>
         </activity>
 
         <provider

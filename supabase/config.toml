@@ -1,0 +1,20 @@
+# Supabase CLI settings for Moment Cut (only what the deploy needs; `supabase init` would add the local-dev rest).
+project_id = "moment-cut"
+
+# Every function verifies the caller's JWT itself (supabase/functions/_shared/mod.ts → requireUser), which works with
+# the new publishable/secret API keys and with anonymous sessions. revenuecat-webhook is called by RevenueCat with a
+# shared secret, not a Supabase JWT.
+[functions.turn-credentials]
+verify_jwt = false
+
+[functions.room-create]
+verify_jwt = false
+
+[functions.room-join]
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = false
+
+[functions.revenuecat-webhook]
+verify_jwt = false

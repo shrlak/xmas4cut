@@ -155,6 +155,7 @@
      ====================================================================== */
   const H = {
     built: false, peer: null, id: null, conns: new Set(), photos: [], closing: false,
+    room: null,   // server room from MC.rooms.create('gallery') when the backend is configured (js/backend.js)
     fails: 0, recT: null, el: {}, slide: { on: false, i: -1, t: null, pend: [], fs: false },
     lbIdx: -1, wake: null, bgCache: { img: null, data: null },
   };
@@ -162,7 +163,9 @@
   let photoNo = 0;
 
   function hostURL() {
-    return MC.appBase() + '?join=' + encodeURIComponent(H.id) + '&ed=' + okEd(MC.state.edition);
+    // Backend configured: the QR carries the room's 6-digit code; guests trade it for the secret peer id (room-join).
+    const id = H.room ? H.room.code : H.id;
+    return MC.appBase() + '?join=' + encodeURIComponent(id) + '&ed=' + okEd(MC.state.edition);
   }
 
   function buildGallery() {
@@ -275,8 +278,24 @@
   async function startHostPeer() {
     setStatus('QR을 만드는 중이에요…');
     let p;
+    if (MC.rooms && MC.rooms.available() && (!H.room || H.room.closed)) {
+      try { H.room = await MC.rooms.create('gallery'); H.id = null; }
+      catch (e) {
+        console.warn('gallery room', e);
+        H.room = null;
+        if (H.closing) return;
+        if (e && e.code === 'entitlement_required' && MC.billing && MC.billing.open) { setStatus(MC.rooms.message(e, 'host')); MC.billing.open('gallery'); return; }
+        setStatus(MC.rooms.message(e, 'host'));
+        scheduleRecover(e && e.code === 'rate_limited' ? Math.max(15000, (e.retryAfter || 60) * 1000) : 15000);
+        return;
+      }
+      if (H.closing) { H.room.close(); H.room = null; return; }
+    }
     try {
-      if (H.id && typeof window.Peer === 'function') {
+      if (H.room) {
+        // Server room: always register the room's secret peer id (the QR's code keeps pointing at it).
+        p = new window.Peer(H.room.peerId, { debug: 0, config: { iceServers: await MC.iceServers(), iceCandidatePoolSize: 4 } });
+      } else if (H.id && typeof window.Peer === 'function') {
         // Re-create with the same id so the QR on screen keeps working.
         p = new window.Peer(H.id, { debug: 0, config: { iceServers: await MC.iceServers(), iceCandidatePoolSize: 4 } });
       } else {
@@ -336,8 +355,9 @@
       H.fails++;
       try { if (p) p.destroy(); } catch (e) { /* ignore */ }
       H.peer = null;
-      if (H.fails > 3 && H.id) {
+      if (H.fails > 3 && (H.id || H.room)) {
         H.id = null; H.fails = 0;
+        if (H.room) { H.room.close(); H.room = null; }   // next startHostPeer() makes a new server room (new code)
         toast('QR이 새로 바뀌었어요. 손님은 새 QR을 찍어 주세요');
       }
       startHostPeer();
@@ -524,6 +544,7 @@
     H.conns.clear();
     try { if (H.peer) H.peer.destroy(); } catch (e) { /* ignore */ }
     H.peer = null; H.id = null; H.fails = 0;
+    if (H.room) { H.room.close(); H.room = null; }
     H.photos.forEach((p) => { try { URL.revokeObjectURL(p.url); } catch (e) { /* ignore */ } });
     H.photos = []; photoNo = 0;
     if (H.el.grid) H.el.grid.innerHTML = '';
@@ -549,7 +570,7 @@
      GUEST
      ====================================================================== */
   const G = {
-    on: false, hostId: null, ed: 'xmas', peer: null, conn: null, connecting: null,
+    on: false, hostId: null, code: null, ed: 'xmas', peer: null, conn: null, connecting: null,
     hostCfg: null, hostEd: null, cfgKey: '', applying: false,
     banner: null, box: null, btn: null, st: null, sending: false, ack: null, lastErr: null,
   };
@@ -573,6 +594,7 @@
   function connErrText(e) {
     const t = (e && e.type) || (G.lastErr && G.lastErr.type);
     if (t === 'peer-unavailable') return '행사 갤러리를 찾지 못했어요. 호스트 화면에 갤러리가 열려 있는지 확인해 주세요.';
+    if (t === 'rate_limited') return '시도가 너무 많아요. 잠시 뒤 다시 시도해 주세요.';
     if (t === 'timeout') return '연결이 오래 걸려요. 와이파이나 데이터를 확인하고 다시 시도해 주세요.';
     return '행사 갤러리에 연결하지 못했어요. 사진을 보낼 때 다시 시도해요.';
   }
@@ -609,6 +631,12 @@
     if (G.connecting) return G.connecting;
     G.connecting = (async () => {
       if (!G.sending) banner('행사 갤러리에 연결하는 중이에요…');
+      if (!G.hostId && G.code) {
+        // QR carried a 6-digit server room code: trade it for the host's secret peer id.
+        if (!(MC.rooms && MC.rooms.available())) throw Object.assign(new Error('rooms unavailable'), { type: 'network' });
+        try { G.hostId = (await MC.rooms.join(G.code, 'gallery')).peerId; }
+        catch (e) { throw Object.assign(new Error('room-join ' + (e && e.code)), { type: e && e.code === 'not_found' ? 'peer-unavailable' : (e && e.code) || 'network' }); }
+      }
       let p = await ensurePeer();
       let c;
       try { c = await connectOnce(p); }
@@ -790,7 +818,8 @@
     const id = params.get('join');
     if (!id) return false;
     G.on = true;
-    G.hostId = id;
+    // 6 digits = server room code (backend configured on the host); anything else = a raw PeerJS id (older QR).
+    if (/^\d{6}$/.test(id)) { G.code = id; G.hostId = null; } else G.hostId = id;
     G.ed = okEd(params.get('ed'));
     return true;
   });

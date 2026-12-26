@@ -9,7 +9,8 @@
 | 번들 ID / 패키지 | `com.shrlak.momentcut` (바꾸려면 아래 “번들 ID 바꾸기”) |
 | 버전 | 1.0.0 (빌드 1) |
 | Capacitor | 8.x (Node 22 이상) |
-| 플러그인 | RevenueCat(결제), @capacitor-community/media(사진첩 앨범 저장), @capacitor/share(공유), @capacitor/haptics(촬영 진동) |
+| 플러그인 | RevenueCat(결제), @capacitor-community/media(사진첩 앨범 저장), @capacitor/share(공유), @capacitor/haptics(촬영 진동), @capacitor/browser·@capacitor/app(로그인) |
+| 로그인 콜백 | `momentcut://auth/callback` (iOS URL Types, Android intent filter에 등록됨) |
 | 상품 ID | `event_pass_7d`(7일 행사 이용권, 자동 갱신 없음), `pro_monthly`, `pro_yearly`(자동 갱신 구독) |
 | 권한(Entitlement) | `pro`, `event` |
 
@@ -54,6 +55,17 @@ npm run sync        # = 웹 파일을 www/로 복사 + npx cap sync
 6. 다시 `npm run sync`.
 
 > 7일 행사 이용권은 “자동 갱신 없는” 상품이라 RevenueCat이 스스로 만료시키지 않아요. 앱(`js/billing.js`)이 마지막 구매 시각 + 7일로 계산해서 잠가요.
+
+## 2-1. 로그인(Apple · Google · 카카오)과 서버 연결
+
+서버 설정은 **`../supabase/README.md`** 를 따라 한 번 하면 돼요. 앱 쪽은 이미 준비돼 있어요.
+
+- **값 넣기**: `../js/backend-config.js`의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` → `npm run sync`.
+- **동작 방식**: 로그인 버튼을 누르면 제공자 로그인 화면이 앱 안 시스템 브라우저 시트(iOS SFSafariViewController, Android Chrome 맞춤 탭, `@capacitor/browser`)로 열리고, 끝나면 `momentcut://auth/callback?code=…` 딥링크로 앱에 돌아와요(`@capacitor/app`의 `appUrlOpen`). `js/auth.js`가 코드를 세션으로 바꾸고 시트를 닫아요(PKCE).
+- **iOS**: `ios/App/App/Info.plist`에 URL Type `momentcut`이 들어가 있어요. Xcode → Signing & Capabilities에 따로 추가할 것은 없어요(웹 방식 Apple 로그인이라 “Sign in with Apple” capability 없이도 동작). 나중에 기본 Apple 로그인 시트(네이티브)로 바꾸려면 그때 capability와 플러그인을 추가해요.
+- **Android**: `android/app/src/main/AndroidManifest.xml`의 MainActivity에 `momentcut://auth/callback` intent filter가 들어가 있어요.
+- **App Store 심사**: Google·카카오 로그인이 있으면 Apple 로그인도 같이 보여야 해요(지침 4.8, 이미 세 개 모두 표시). 계정 칩 → **계정 삭제**가 앱 안에 있어요(지침 5.1.1(v)). 심사 메모에 “로그인은 선택 사항이고, 로그인 없이 모든 촬영 기능을 쓸 수 있어요”라고 적어 주세요.
+- **새 플러그인 반영**: `npm install` 후 `npm run sync` (iOS `CapApp-SPM/Package.swift`는 Capacitor CLI가 자동으로 고쳐요. 손으로 고치지 마세요).
 
 ## 3. iOS — Xcode에서 빌드하고 App Store에 올리기
 

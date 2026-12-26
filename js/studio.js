@@ -1,9 +1,22 @@
 /* Moment Cut · 프레임 만들기 (frame studio)
- * - editor tab "내 프레임": logo (paid: 'studio'), save/apply/rename/delete my frames,
- *   export/import a frame as .momentcut-frame.json
- * - "내 프레임" tiles on the frame-pick screen (s-frame)
- * Storage: localStorage 'momentcut:myframes' (array, newest first, max 20).
- * Logo lives in state.cfg.logo = {src: dataURL, pos: 'bc'|'bl'|'br'|'tc', size: 0.3..1, opacity: 0.2..1}.
+ * Editor tabs:
+ *   "만들기"  : 프레임 그림(overlay PNG + 템플릿), 배경 색(단색/그라데이션/무늬), 사진 칸 다듬기,
+ *               글자 더 넣기(최대 5개, 미리보기에서 끌어서 옮기기), 프레임 스티커(고정), 로고
+ *   "내 프레임": save/apply/rename/delete my frames, file export/import, 공유 코드
+ * "내 프레임" tiles on the frame-pick screen (s-frame).
+ *
+ * cfg fields owned by this module (all optional; unset = the built-in look):
+ *   logo          {src: dataURL, pos: 'bc'|'bl'|'br'|'tc', size: 0.3..1, opacity: 0.2..1}
+ *   overlay       {pos: 'over'|'under', strip?: id, wide?: id, square?: id}   image data lives in IndexedDB ('momentcut-studio'/'img')
+ *   bgFx          {mode: 'solid'|'grad'|'dots'|'stripes'|'check', c1, c2: '#rrggbb', angle: 0..360, size: 8..80, on: bool}  used when cfg.bg === 'studio'
+ *   slotRadius    0..60   (layout units × L.k)    \
+ *   slotGap       0..60                            | drawn by the core (getLayout/drawPhoto),
+ *   slotMargin    -50..60                          | only when the core supports it (studio2-core.patch)
+ *   slotBorder    {w: 0..12, c: '#rrggbb'}         |
+ *   slotShadow    0..1                            /
+ *   texts         [{id, t, font, size 6..160, c, o, ow 0..12, x 0..1, y 0..1, r -180..180 (deg)}]  max 5
+ *   frameStickers [{x, y, s, r, k, e | a | t:'text'+e+c}]  max 30, drawn on every photo of the frame
+ * Storage: localStorage 'momentcut:myframes' (array, newest first, max 20); overlay images in IndexedDB.
  * Applying a saved frame keeps the current layout (세로/가로/사각형), like the built-in presets do.
  */
 (() => {
@@ -11,15 +24,30 @@
 const MC = window.MC;
 if (!MC) return;
 
-const KEY = 'momentcut:myframes', MAX = 20, MAX_FILE = 2 * 1024 * 1024, LOGO_MAX = 512;
+const KEY = 'momentcut:myframes', MAX = 20, LOGO_MAX = 512;
+const MAX_FILE = 24 * 1024 * 1024, MAX_PLAIN = 2 * 1024 * 1024;  // frame file with / without frame pictures
+const EXPORT_SCALE = 2;                       // MC.exportCanvas() composes at scale 2
 const POS = [{id:'bc',name:'아래 가운데'},{id:'bl',name:'아래 왼쪽'},{id:'br',name:'아래 오른쪽'},{id:'tc',name:'위 가운데'}];
 const POS_IDS = POS.map(p => p.id);
 const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const OV_RE = /^ov_[a-z0-9]{6,40}$/;
+const HEX = /^#[0-9a-f]{6}$/i;
 const LAYOUTS = ['strip', 'wide', 'square'];
+const LAY_NAME = {strip:'세로', wide:'가로', square:'사각형'};
 const TXT_LIM = {titleText:22, message:28, brandText:30};
+const FX_MODES = [{id:'solid',name:'단색'},{id:'grad',name:'그라데이션'},{id:'dots',name:'물방울'},{id:'stripes',name:'줄무늬'},{id:'check',name:'체크'}];
+const FX_IDS = FX_MODES.map(m => m.id);
+const DEF_FX = {mode:'grad', c1:'#ffd6e0', c2:'#a9c8ff', angle:180, size:28};
+const MAX_TEXTS = 5, MAX_PINS = 30;
+const SLOT_KEYS = ['slotRadius', 'slotGap', 'slotMargin', 'slotBorder', 'slotShadow'];
+const STUDIO_KEYS = ['logo', 'overlay', 'bgFx', 'texts', 'frameStickers', ...SLOT_KEYS];
+const EMOJI_FONT = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+const HAS_LAYER = !!(MC.hooks && Array.isArray(MC.hooks.layer));   // core patch: overlay can go under the photos
+let HAS_SLOTS = false;                                             // core patch: slot gap/margin/radius/border/shadow (checked on ready)
 
 let pro = null;            // null = unknown, then the result of MC.entitled('studio')
-let built = false;
+let built = false, ready = false;
+let selTxt = '';           // id of the extra text being edited
 
 /* ---------------- image cache (decoded logos) ---------------- */
 const imgCache = new Map();  // src -> {img, ok, bad}
@@ -45,7 +73,112 @@ function scheduleRedraw() {
   }, 40);
 }
 
-/* ---------------- logo drawing (compose hook) ---------------- */
+/* ---------------- overlay images: IndexedDB (memory fallback) ---------------- */
+const mem = new Map();       // id -> dataURL (fallback when IndexedDB is unavailable, and for fresh uploads)
+let dbP = null, idbOk = true;
+function db() {
+  if (dbP) return dbP;
+  dbP = new Promise((res, rej) => {
+    let r;
+    try { if (typeof indexedDB === 'undefined' || !indexedDB) throw new Error('noidb'); r = indexedDB.open('momentcut-studio', 1); }
+    catch (e) { rej(e); return; }
+    r.onupgradeneeded = () => { try { r.result.createObjectStore('img', {keyPath:'id'}); } catch (e) {} };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error || new Error('idb'));
+    r.onblocked = () => rej(new Error('blocked'));
+  });
+  dbP.catch(() => { idbOk = false; });
+  return dbP;
+}
+function idbReq(mode, fn) {
+  return db().then(d => new Promise((res, rej) => {
+    const tx = d.transaction('img', mode), st = tx.objectStore('img'), q = fn(st);
+    tx.oncomplete = () => res(q && q.result);
+    tx.onerror = () => rej(tx.error || new Error('tx'));
+    tx.onabort = () => rej(tx.error || new Error('abort'));
+  }));
+}
+async function putImage(id, data) {
+  mem.set(id, data);
+  try { await idbReq('readwrite', st => st.put({id, data, at:Date.now()})); return true; }
+  catch (e) {
+    idbOk = false;
+    MC.toast(isQuota(e) ? '저장 공간이 부족해서 그림은 새로고침하면 사라져요.' : '이 브라우저에서는 그림이 기기에 저장되지 않아서 새로고침하면 사라져요.');
+    return false;
+  }
+}
+async function readImageData(id) {
+  if (mem.has(id)) return mem.get(id);
+  try { const r = await idbReq('readonly', st => st.get(id)); return r && typeof r.data === 'string' ? r.data : null; }
+  catch (e) { return null; }
+}
+async function delImage(id) {
+  mem.delete(id); ovCache.delete(id);
+  try { await idbReq('readwrite', st => st.delete(id)); } catch (e) {}
+}
+const ovCache = new Map();   // id -> {img, ok, state:'loading'|'ok'|'missing'}
+function getOverlay(id) {
+  let e = ovCache.get(id);
+  if (e) return e.state === 'ok' ? e.img : null;
+  e = {img:null, state:'loading'};
+  ovCache.set(id, e);
+  readImageData(id).then(data => {
+    if (!data || !LOGO_RE.test(data)) { e.state = 'missing'; return; }
+    const img = new Image();
+    img.onload = () => { e.img = img; e.state = 'ok'; scheduleRedraw(); };
+    img.onerror = () => { e.state = 'missing'; };
+    img.src = data;
+  });
+  return null;
+}
+// An image is still in use if any stored value (my frames, both editions' cfg, events…) or the live cfg names it.
+function inUse(id) {
+  if (JSON.stringify(MC.state.cfg.overlay || {}).includes(id)) return true;
+  try {
+    for (let i = 0; i < localStorage.length; i++) { const v = localStorage.getItem(localStorage.key(i)); if (v && v.includes(id)) return true; }
+  } catch (e) { return true; }
+  return false;
+}
+// Only ids the user detached (replaced, removed, deleted frame) are candidates, so nothing another module keeps is touched.
+function dropImages(ids) {
+  setTimeout(() => { for (const id of ids) if (id && OV_RE.test(id) && !inUse(id)) delImage(id); }, 300);   // after render() has saved the cfg
+}
+function overlayIds(cfg) {
+  const o = cfg && cfg.overlay, out = [];
+  if (o && typeof o === 'object') for (const L of LAYOUTS) if (typeof o[L] === 'string' && OV_RE.test(o[L])) out.push(o[L]);
+  return out;
+}
+
+/* ---------------- small helpers ---------------- */
+function clamp(v, a, b, d) { return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; }
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function lum(hex) { const n = parseInt(String(hex).slice(1), 16) || 0; return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; }
+function hexOr(v, d) { return typeof v === 'string' && HEX.test(v) ? v.toLowerCase() : d; }
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) {
+    const v = attrs[k];
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e[k] = v;
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids) if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  return e;
+}
+function curScreen() { return ['s-edit', 's-frame', 's-intro', 's-cam', 's-select'].find(id => { try { return MC.onScreen(id); } catch (e) { return false; } }) || ''; }
+function isQuota(e) { return e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014); }
+async function checkPro() { try { pro = !!(await MC.entitled('studio')); } catch (e) { pro = null; } }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function sid() { return Math.random().toString(36).slice(2, 10) || 'x1'; }
+function fonts() { return MC.TITLE_FONTS || []; }
+function fontOf(id) { const F = fonts(); return F.find(t => t.id === id) || F.find(t => t.id === 'jua') || F[0] || {id:'jua', f:"{s}px 'Jua', sans-serif", m:1}; }
+function layoutOf(cfg) { try { return MC.getLayout(cfg.layout, cfg); } catch (e) { return MC.getLayout(cfg.layout); } }
+function isOut(ctx) { const o = MC.$ && MC.$('#out'); return !!(o && ctx && ctx.canvas === o); }
+function makeOpen() { const t = MC.$ && MC.$('#s-edit .tab[data-t="make"]'); return !!(t && t.classList && t.classList.contains('on')); }
+
+/* ---------------- logo drawing ---------------- */
 function spaced(t) { return /^[\x20-\x7e]+$/.test(t) && !/[a-z]/.test(t) && !t.includes('  ') ? t.split(' ').map(w => w.split('').join(' ')).join('   ') : t; }
 function fitW(ctx, tpl, size, text, maxW) {
   let s = size; ctx.font = tpl.replace('{s}', s);
@@ -61,7 +194,7 @@ function dateText(cfg) {
 // Width the centred footer text really uses (same fonts as the core), so side logos never cover it.
 function usedTextW(ctx, L, cfg) {
   const k = L.k, maxW = L.W * 0.62;
-  const TFS = MC.TITLE_FONTS || [];
+  const TFS = fonts();
   const TF = TFS.find(t => t.id === cfg.titleFont) || TFS[0];
   let used = 0;
   try {
@@ -84,9 +217,9 @@ function usedTextW(ctx, L, cfg) {
 //  bc: under the title/message line, where the small brand text sits (brand gets turned off).
 //  tc: the top margin; at large sizes it may overlap the top of the first photo a little.
 function logoBox(ctx, L, cfg, pos) {
-  const f = L.footer, k = L.k, W = L.W, m = L.slots[0].x, pad = 8 * k;
+  const f = L.footer, k = L.k, W = L.W, m = Math.max(0, L.slots[0].x), pad = 8 * k;
   if (pos === 'tc') {
-    const top = L.slots[0].y;
+    const top = Math.max(L.slots[0].y, 12 * k);
     return {x:W * 0.25, y:6 * k, w:W * 0.5, h:Math.max(24 * k, top + L.slots[0].h * 0.08 - 6 * k), ax:'c', ay:'top', top};
   }
   if (pos === 'bc') {
@@ -118,34 +251,183 @@ function drawLogo(ctx, L, cfg) {
   ctx.drawImage(img, x, y, dw, dh);
   ctx.globalAlpha = 1;
 }
-MC.hooks.compose.push((ctx, L, cfg) => drawLogo(ctx, L, cfg));
 
-/* ---------------- helpers ---------------- */
-function clamp(v, a, b, d) { return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; }
-function clone(o) { return JSON.parse(JSON.stringify(o)); }
-function h(tag, attrs, ...kids) {
-  const e = document.createElement(tag);
-  for (const k in attrs || {}) {
-    const v = attrs[k];
-    if (k === 'class') e.className = v;
-    else if (k === 'text') e.textContent = v;
-    else if (k.startsWith('on')) e[k] = v;
-    else if (v === true) e.setAttribute(k, '');
-    else if (v !== false && v != null) e.setAttribute(k, v);
-  }
-  for (const c of kids) if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
-  return e;
+/* ---------------- custom background (an extra entry in MC.BGS, id 'studio') ---------------- */
+function fxOf(cfg) {
+  const f = cfg && cfg.bgFx && typeof cfg.bgFx === 'object' ? cfg.bgFx : {};
+  return {mode:FX_IDS.includes(f.mode) ? f.mode : DEF_FX.mode, c1:hexOr(f.c1, DEF_FX.c1), c2:hexOr(f.c2, DEF_FX.c2),
+    angle:clamp(+f.angle, 0, 360, DEF_FX.angle), size:clamp(+f.size, 8, 80, DEF_FX.size)};
 }
-function curScreen() { return ['s-edit', 's-frame', 's-intro', 's-cam', 's-select'].find(id => { try { return MC.onScreen(id); } catch (e) { return false; } }) || ''; }
-function isQuota(e) { return e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014); }
-async function checkPro() { try { pro = !!(await MC.entitled('studio')); } catch (e) { pro = null; } }
-function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function fxLum(fx) { return fx.mode === 'solid' ? lum(fx.c1) : fx.mode === 'grad' ? (lum(fx.c1) + lum(fx.c2)) / 2 : lum(fx.c1) * 0.65 + lum(fx.c2) * 0.35; }
+function drawFx(ctx, L, fx) {
+  const W = L.W, H = L.H, k = L.k || 1;
+  ctx.fillStyle = fx.c1; ctx.fillRect(0, 0, W, H);
+  if (fx.mode === 'solid') return;
+  const a = fx.angle * Math.PI / 180;
+  if (fx.mode === 'grad') {     // CSS convention: 0° = to top, 90° = to right, 180° = to bottom
+    const dx = Math.sin(a), dy = -Math.cos(a), r = Math.abs(W / 2 * dx) + Math.abs(H / 2 * dy);
+    const g = ctx.createLinearGradient(W / 2 - dx * r, H / 2 - dy * r, W / 2 + dx * r, H / 2 + dy * r);
+    g.addColorStop(0, fx.c1); g.addColorStop(1, fx.c2);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    return;
+  }
+  let sp = fx.size * k;
+  while ((W / sp) * (H / sp) > 9000) sp *= 1.25;     // keep big frames fast
+  ctx.fillStyle = fx.c2;
+  if (fx.mode === 'dots') {
+    const r = sp * 0.2;
+    for (let y = sp / 2, row = 0; y < H + sp; y += sp * 0.87, row++)
+      for (let x = row % 2 ? sp : sp / 2; x < W + sp; x += sp) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+  } else if (fx.mode === 'stripes') {
+    const D = Math.hypot(W, H) / 2 + sp;
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(a);
+    for (let x = -D; x < D; x += sp) ctx.fillRect(x, -D, sp / 2, 2 * D);
+    ctx.restore();
+  } else if (fx.mode === 'check') {
+    ctx.globalAlpha = 0.42;
+    for (let x = 0; x < W; x += sp) ctx.fillRect(x, 0, sp / 2, H);
+    for (let y = 0; y < H; y += sp) ctx.fillRect(0, y, W, sp / 2);
+    ctx.globalAlpha = 1;
+  }
+}
+// The core's isLight() reads MC.LIGHT_BGS; keep 'studio' in it exactly when the colours drawn are light.
+function syncLight(fx) {
+  const arr = MC.LIGHT_BGS;
+  if (!Array.isArray(arr)) return;
+  const i = arr.indexOf('studio'), light = fxLum(fx) > 0.6;
+  if (light && i < 0) arr.push('studio'); else if (!light && i >= 0) arr.splice(i, 1);
+}
+const STUDIO_BG = {id:'studio', name:'직접 만든 배경', title:null, text:null,
+  light:cfg => fxLum(fxOf(cfg)) > 0.6,
+  draw(ctx, L, R, cfg) { const fx = fxOf(cfg); drawFx(ctx, L, fx); syncLight(fx); }};
+function installBg() {
+  const B = MC.BGS;
+  if (Array.isArray(B) && !B.some(b => b.id === 'studio')) {
+    const i = B.findIndex(b => b.id === 'custom');
+    B.splice(i >= 0 ? i : B.length, 0, STUDIO_BG);   // before 단색, after the themed backgrounds
+  }
+}
+function autoTextColors(c, force) {
+  const fx = fxOf(c), dark = fxLum(fx) < 0.55;
+  if (!force && c._stDark === dark) return;
+  c.titleColor = dark ? '#ffffff' : '#b3263a'; c.textColor = dark ? '#e8eefc' : '#3b4a66';
+  c._stDark = dark;
+}
+
+/* ---------------- overlay, extra texts, pinned stickers (drawing) ---------------- */
+function drawOverlay(ctx, L, cfg) {
+  if (pro === false) return;
+  const ov = cfg.overlay;
+  if (!ov || typeof ov !== 'object') return;
+  const id = ov[L.type || cfg.layout];
+  if (typeof id !== 'string' || !OV_RE.test(id)) return;
+  const img = getOverlay(id);
+  if (img && img.width) ctx.drawImage(img, 0, 0, L.W, L.H);
+}
+const mctx = (() => { try { return document.createElement('canvas').getContext('2d'); } catch (e) { return null; } })();
+function textMetrics(t, L, ctx) {
+  const F = fontOf(t.font), px = clamp(+t.size, 6, 160, 24) * L.k * (F.m || 1);
+  const c = ctx || mctx, font = F.f.replace('{s}', px);
+  let w = px * String(t.t).length * 0.6;
+  if (c) { c.font = font; w = c.measureText(String(t.t)).width; }
+  return {font, px, w};
+}
+function drawTexts(ctx, L, cfg) {
+  const arr = cfg.texts;
+  if (!Array.isArray(arr)) return;
+  const sel = isOut(ctx) && makeOpen() ? selTxt : '';
+  for (const t of arr) {
+    if (!t || typeof t.t !== 'string' || !t.t.trim()) continue;
+    const m = textMetrics(t, L, ctx);
+    ctx.save();
+    ctx.translate(clamp(+t.x, 0, 1, 0.5) * L.W, clamp(+t.y, 0, 1, 0.5) * L.H);
+    ctx.rotate(clamp(+t.r, -180, 180, 0) * Math.PI / 180);
+    ctx.font = m.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const ow = clamp(+t.ow, 0, 12, 0);
+    if (ow > 0) { ctx.lineJoin = 'round'; ctx.lineWidth = ow * L.k * 2; ctx.strokeStyle = hexOr(t.o, '#000000'); ctx.strokeText(t.t, 0, 0); }
+    ctx.fillStyle = hexOr(t.c, '#ffffff'); ctx.fillText(t.t, 0, 0);
+    if (sel && t.id === sel) {
+      ctx.setLineDash([6 * L.k, 4 * L.k]); ctx.lineWidth = 2 * L.k; ctx.strokeStyle = '#f2c14e';
+      ctx.strokeRect(-m.w / 2 - 6 * L.k, -m.px * 0.62, m.w + 12 * L.k, m.px * 1.24);
+    }
+    ctx.restore();
+  }
+}
+function drawPins(ctx, L, cfg) {
+  const arr = cfg.frameStickers;
+  if (!Array.isArray(arr)) return;
+  for (const st of arr) {
+    if (!st) continue;
+    const s = clamp(+st.s, 8, 400, 70) * L.k / clamp(+st.k, 0.5, 3, 1);
+    ctx.save();
+    ctx.translate(clamp(+st.x, 0, 1, 0.5) * L.W, clamp(+st.y, 0, 1, 0.5) * L.H);
+    ctx.rotate(clamp(+st.r, -20, 20, 0));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (st.t === 'text') {
+      const c = hexOr(st.c, '#ffffff');
+      ctx.font = `${s}px 'Jua', 'Apple SD Gothic Neo', sans-serif`; ctx.lineWidth = s * 0.14; ctx.lineJoin = 'round';
+      ctx.strokeStyle = lum(c) > 0.55 ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.9)';
+      ctx.strokeText(st.e, 0, 0); ctx.fillStyle = c; ctx.fillText(st.e, 0, 0);
+    } else if (st.a) { const A = MC.ART; if (A && typeof A[st.a] === 'function') A[st.a](ctx, s); }
+    else if (typeof st.e === 'string') { ctx.font = `${s}px ${EMOJI_FONT}`; ctx.fillText(st.e, 0, 0); }
+    ctx.restore();
+  }
+}
+// Order inside one compose hook: (overlay if the core has no layer hook) → logo → extra texts → pinned stickers.
+MC.hooks.compose.push((ctx, L, cfg) => {
+  if (ready && cfg === MC.state.cfg && cfg.bgFx && typeof cfg.bgFx === 'object') cfg.bgFx.on = cfg.bg === 'studio';
+  if (!HAS_LAYER) { ctx.save(); try { drawOverlay(ctx, L, cfg); } finally { ctx.restore(); } }
+  ctx.save(); try { drawLogo(ctx, L, cfg); } finally { ctx.restore(); }
+  ctx.save(); try { drawTexts(ctx, L, cfg); } finally { ctx.restore(); }
+  drawPins(ctx, L, cfg);
+});
+if (HAS_LAYER) MC.hooks.layer.push((ctx, L, cfg, o) => {
+  const under = cfg.overlay && cfg.overlay.pos === 'under';
+  if ((o && o.stage) === (under ? 'bg' : 'photos')) drawOverlay(ctx, L, cfg);
+});
 
 /* ---------------- validation ---------------- */
 function sanitizeLogo(l) {
   if (!l || typeof l !== 'object' || typeof l.src !== 'string') return undefined;
   if (l.src.length > 2.8e6 || !LOGO_RE.test(l.src)) return undefined;
   return {src:l.src, pos:POS_IDS.includes(l.pos) ? l.pos : 'br', size:clamp(+l.size, 0.3, 1, 0.7), opacity:clamp(+l.opacity, 0.2, 1, 1)};
+}
+function cleanStr(v, n) { return typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, n) : ''; }
+function sanitizeText(t) {
+  if (!t || typeof t !== 'object') return null;
+  return {id:typeof t.id === 'string' && /^[a-z0-9]{1,16}$/.test(t.id) ? t.id : sid(), t:cleanStr(t.t, 40),
+    font:fontOf(t.font).id, size:clamp(+t.size, 6, 160, 24), c:hexOr(t.c, '#ffffff'), o:hexOr(t.o, '#000000'), ow:clamp(+t.ow, 0, 12, 0),
+    x:clamp(+t.x, 0, 1, 0.5), y:clamp(+t.y, 0, 1, 0.5), r:clamp(+t.r, -180, 180, 0)};
+}
+function sanitizePin(p) {
+  if (!p || typeof p !== 'object') return null;
+  const o = {x:clamp(+p.x, 0, 1, 0.5), y:clamp(+p.y, 0, 1, 0.5), s:clamp(+p.s, 8, 400, 70), r:clamp(+p.r, -20, 20, 0), k:clamp(+p.k, 0.5, 3, 1)};
+  if (p.t === 'text') { const e = cleanStr(p.e, 16); if (!e.trim()) return null; return {...o, t:'text', e, c:hexOr(p.c, '#ffffff')}; }
+  if (typeof p.a === 'string' && /^[a-z_0-9]{1,24}$/.test(p.a)) return {...o, a:p.a};
+  if (typeof p.e === 'string' && p.e.length && p.e.length <= 12 && !/[<>\x00-\x1f]/.test(p.e)) return {...o, e:p.e};
+  return null;
+}
+// Optional studio fields; anything unknown or out of range is dropped or clamped.
+function sanitizeStudio(raw, out) {
+  for (const k of STUDIO_KEYS) delete out[k];
+  if (raw.bgFx && typeof raw.bgFx === 'object') out.bgFx = {...fxOf(raw), on:out.bg === 'studio'};
+  else if (out.bg === 'studio') out.bgFx = {...DEF_FX, on:true};
+  const num = (k, a, b) => { if (Number.isFinite(raw[k])) out[k] = clamp(raw[k], a, b, 0); };
+  num('slotRadius', 0, 60); num('slotGap', 0, 60); num('slotMargin', -50, 60); num('slotShadow', 0, 1);
+  const sb = raw.slotBorder;
+  if (sb && typeof sb === 'object' && Number.isFinite(sb.w) && sb.w > 0) out.slotBorder = {w:clamp(sb.w, 0, 12, 0), c:hexOr(sb.c, '#ffffff')};
+  if (Array.isArray(raw.texts)) { const t = raw.texts.map(sanitizeText).filter(Boolean).slice(0, MAX_TEXTS); if (t.length) out.texts = t; }
+  if (Array.isArray(raw.frameStickers)) { const p = raw.frameStickers.map(sanitizePin).filter(Boolean).slice(0, MAX_PINS); if (p.length) out.frameStickers = p; }
+  const ov = raw.overlay;
+  if (ov && typeof ov === 'object') {
+    const o = {pos:ov.pos === 'under' ? 'under' : 'over'};
+    let any = false;
+    for (const L of LAYOUTS) if (typeof ov[L] === 'string' && OV_RE.test(ov[L])) { o[L] = ov[L]; any = true; }
+    if (any) out.overlay = o;
+  }
+  const lg = sanitizeLogo(raw.logo);
+  if (lg) out.logo = lg;
+  return out;
 }
 // Rebuild a cfg from a trusted base: only known keys with the right type, known ids, hex colours.
 function sanitizeCfg(raw) {
@@ -161,13 +443,13 @@ function sanitizeCfg(raw) {
     else if (typeof bv === 'boolean' && typeof v === 'boolean') out[k] = v;
     else if (typeof bv === 'number' && Number.isFinite(v)) out[k] = v;
   }
-  for (const k of Object.keys(out)) if (/Color$/.test(k) && !/^#[0-9a-f]{6}$/i.test(out[k])) out[k] = base[k];
+  for (const k of Object.keys(out)) if (/Color$/.test(k) && !HEX.test(out[k])) out[k] = base[k];
   const okEd = x => !x.ed || x.ed === ed;
   if (!LAYOUTS.includes(out.layout)) out.layout = 'strip';
   if (out.bg === 'image') out.bg = 'custom';   // the background photo itself is never stored
-  if (!(MC.BGS || []).some(b => b.id === out.bg && okEd(b) && !b.hidden)) out.bg = base.bg;
+  if (out.bg !== 'studio' && !(MC.BGS || []).some(b => b.id === out.bg && okEd(b) && !b.hidden)) out.bg = base.bg;
   if (out.preset && !(MC.PRESETS || []).some(p => p.id === out.preset)) out.preset = '';
-  if (!(MC.TITLE_FONTS || []).some(t => t.id === out.titleFont)) out.titleFont = base.titleFont;
+  if (!fonts().some(t => t.id === out.titleFont)) out.titleFont = base.titleFont;
   if (!(MC.FILTERS || []).some(t => t.id === out.filter)) out.filter = base.filter;
   const X = window.__merrycut;   // core option lists, when present
   if (X) {
@@ -179,9 +461,7 @@ function sanitizeCfg(raw) {
     if (!has(X.DATE_FMTS, out.dateFmt)) out.dateFmt = 'dot';
   }
   out.edition = ed;
-  const lg = sanitizeLogo(raw.logo);
-  if (lg) out.logo = lg; else delete out.logo;
-  return out;
+  return sanitizeStudio(raw, out);
 }
 function sanitizeFrame(f) {
   if (!f || typeof f !== 'object') return null;
@@ -205,12 +485,14 @@ function storeFrames(a) {
 }
 function addFrame(fr) {
   const list = loadFrames();
+  let dropped = null;
   if (list.length >= MAX) {
     if (!window.confirm(`내 프레임은 ${MAX}개까지 저장돼요. 가장 오래된 "${list[list.length - 1].name}" 프레임을 지우고 저장할까요?`)) return false;
-    list.pop();
+    dropped = list.pop();
   }
   list.unshift(fr);
   if (!storeFrames(list)) return false;
+  if (dropped) dropImages(overlayIds(dropped.cfg));
   refreshLists();
   return true;
 }
@@ -223,9 +505,10 @@ function snapshotCfg() {
 // signature to mark the saved frame that matches the current design (layout/preset ignored)
 function sig(cfg) {
   if (!cfg) return '';
-  const c = {...cfg}; delete c.layout; delete c.preset;
+  const c = {...cfg}; delete c.layout; delete c.preset; delete c._stDark;
   if (c.logo) c.logo = {...c.logo, src:c.logo.src.length + ':' + c.logo.src.slice(-48)};
   if (c.bg === 'image') c.bg = 'custom';
+  if (c.bgFx) { c.bgFx = {...c.bgFx}; delete c.bgFx.on; if (c.bg !== 'studio') delete c.bgFx; }
   try { return JSON.stringify(Object.keys(c).sort().map(k => [k, c[k]])); } catch (e) { return ''; }
 }
 
@@ -233,9 +516,9 @@ function sig(cfg) {
 async function applyFrame(fr) {
   const st = MC.state;
   const cfg = clone(fr.cfg);
-  if (cfg.logo) {
+  if (cfg.logo || cfg.overlay) {
     const ok = await MC.requirePro('studio');
-    if (ok) pro = true; else { delete cfg.logo; MC.toast('로고 없이 프레임을 적용했어요'); }
+    if (ok) pro = true; else { delete cfg.logo; delete cfg.overlay; MC.toast('로고와 프레임 그림 없이 적용했어요'); }
   }
   const scr = curScreen(), layout = st.cfg.layout;
   if (cfg.edition !== st.edition) {
@@ -243,15 +526,18 @@ async function applyFrame(fr) {
     MC.setEdition(cfg.edition);        // this shows s-intro; we go back below
   }
   st.cfg = {...cfg, layout, preset:''};
+  selTxt = '';
   if (curScreen() !== scr && scr === 's-edit') MC.goEditor();
   else if (curScreen() !== scr && scr === 's-frame') MC.goFrame();
   else { MC.markAll(); MC.buildTiles(); MC.render(); }
   refreshLists();
-  syncLogoUI();
-  MC.toast(`"${fr.name}" 프레임을 적용했어요`);
+  syncAll();
+  let msg = `"${fr.name}" 프레임을 적용했어요`;
+  if (cfg.overlay && !cfg.overlay[layout] && LAYOUTS.some(l => cfg.overlay[l])) msg += ` (프레임 그림은 ${LAYOUTS.filter(l => cfg.overlay[l]).map(l => LAY_NAME[l]).join('·')} 모양에만 있어요)`;
+  MC.toast(msg);
 }
 
-/* ---------------- logo upload ---------------- */
+/* ---------------- image reading ---------------- */
 function readImage(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), im = new Image();
@@ -284,37 +570,177 @@ function decodes(src) {
     const im = new Image(); let done = false;
     const fin = ok => { if (!done) { done = true; res(ok); } };
     im.onload = () => fin(!!(im.width && im.height)); im.onerror = () => fin(false);
-    setTimeout(() => fin(false), 5000);
+    setTimeout(() => fin(false), 8000);
     im.src = src;
   });
 }
 
+/* ---------------- frame picture (overlay) ---------------- */
+// Encodes the picture at the export size of the layout (stretched to the frame's shape), PNG first to keep transparency.
+function encodeOverlay(im, L) {
+  const tw = Math.round(L.W * EXPORT_SCALE), th = Math.round(L.H * EXPORT_SCALE);
+  let cw = Math.min(tw, Math.max(1, im.width)), out = '';
+  for (let tries = 0; tries < 4; tries++) {
+    const ch = Math.max(1, Math.round(cw * L.H / L.W));
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, cw, ch);
+    out = c.toDataURL('image/png');
+    if (out.length > 9e6) { const w = c.toDataURL('image/webp', 0.92); if (/^data:image\/webp/.test(w) && w.length < out.length) out = w; }
+    if (out.length <= 9e6) break;
+    cw = Math.round(cw * 0.75);
+  }
+  if (!LOGO_RE.test(out) || out.length > 12e6) throw new Error('encode');
+  return out;
+}
+// Share of the photo windows that are see-through (alpha < 128), on a small copy.
+function slotClearShare(im, L) {
+  try {
+    const w = 60, hh = Math.max(1, Math.round(60 * L.H / L.W)), c = document.createElement('canvas');
+    c.width = w; c.height = hh;
+    const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, hh);
+    const d = x.getImageData(0, 0, w, hh).data, sx = w / L.W, sy = hh / L.H;
+    let n = 0, clear = 0;
+    for (const s of L.slots) for (let yy = Math.floor(s.y * sy); yy < Math.min(hh, Math.ceil((s.y + s.h) * sy)); yy++)
+      for (let xx = Math.floor(s.x * sx); xx < Math.min(w, Math.ceil((s.x + s.w) * sx)); xx++) { n++; if (d[(yy * w + xx) * 4 + 3] < 128) clear++; }
+    return n ? clear / n : 1;
+  } catch (e) { return 1; }   // tainted or unsupported: don't guess
+}
+async function onOverlayFile(e) {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { MC.toast('PNG, JPG, WEBP 파일만 쓸 수 있어요'); return; }
+  if (f.size > 30 * 1024 * 1024) { MC.toast('파일이 너무 커요 (30MB까지)'); return; }
+  if (!(await MC.requirePro('studio'))) return;
+  pro = true;
+  const c = MC.state.cfg, lay = c.layout, L = layoutOf(c);
+  let im, url, data, share = 1;
+  try { ({im, url} = await readImage(f)); } catch (err) { MC.toast('이미지를 읽지 못했어요'); return; }
+  try {
+    const want = L.W / L.H, ar = im.width / im.height;
+    if (Math.abs(ar / want - 1) > 0.04 &&
+      !window.confirm(`그림 비율이 ${LAY_NAME[lay]} 프레임(${Math.round(L.W * EXPORT_SCALE)}×${Math.round(L.H * EXPORT_SCALE)})과 달라서 늘어나 보일 수 있어요. 그래도 넣을까요?`)) return;
+    data = encodeOverlay(im, L);
+    share = slotClearShare(im, L);
+  } catch (err) { MC.toast('그림을 처리하지 못했어요. 더 작은 파일로 해 주세요.'); return; }
+  finally { URL.revokeObjectURL(url); }
+  const id = 'ov_' + uid();
+  await putImage(id, data);
+  const prev = c.overlay && typeof c.overlay === 'object' ? c.overlay : {pos:'over'};
+  const old = prev[lay];
+  c.overlay = {...prev, [lay]:id};
+  let msg = `${LAY_NAME[lay]} 프레임 그림을 넣었어요`;
+  if (c.overlay.pos !== 'under' && share < 0.3) {
+    if (HAS_LAYER) { c.overlay.pos = 'under'; msg = '사진 칸이 투명하지 않아서 그림을 사진 아래에 깔았어요'; }
+    else msg = '사진 칸이 투명하지 않아서 사진이 가려져요. 사진 칸을 투명하게 비운 PNG를 올려 주세요';
+  }
+  MC.render(); syncAll(); refreshLists();
+  if (old && old !== id) dropImages([old]);
+  MC.toast(msg);
+  return id;
+}
+function removeOverlay() {
+  const c = MC.state.cfg, ov = c.overlay;
+  if (!ov || !ov[c.layout]) return;
+  const old = ov[c.layout], next = {...ov};
+  delete next[c.layout];
+  if (LAYOUTS.some(l => next[l])) c.overlay = next; else delete c.overlay;
+  MC.render(); syncAll(); refreshLists();
+  dropImages([old]);
+  MC.toast('프레임 그림을 뺐어요');
+}
+function setOverlayPos(p) {
+  const c = MC.state.cfg;
+  if (!c.overlay) c.overlay = {pos:'over'};
+  c.overlay.pos = p === 'under' && HAS_LAYER ? 'under' : 'over';
+  if (!LAYOUTS.some(l => c.overlay[l])) { syncAll(); return; }
+  MC.render(); syncAll();
+}
+function plainFrame() {
+  const c = MC.state.cfg;
+  Object.assign(c, {top:[], corner:'none', bottom:'none', titleText:'', message:'', dateOn:false, brandOn:false, preset:''});
+  MC.markAll(); MC.render(); syncAll();
+  MC.toast('기본 장식과 글자를 껐어요. 장식·글자 탭에서 다시 켤 수 있어요');
+}
+// Guide PNG at the export size: transparent photo windows (dashed, numbered), footer area marked.
+function makeTemplate(lay) {
+  const cfg = {...MC.state.cfg, layout:lay}, L = layoutOf(cfg), S = EXPORT_SCALE, k = L.k;
+  const c = document.createElement('canvas');
+  c.width = Math.round(L.W * S); c.height = Math.round(L.H * S);
+  const x = c.getContext('2d');
+  x.setTransform(S, 0, 0, S, 0, 0);
+  x.fillStyle = '#f4efe9'; x.fillRect(0, 0, L.W, L.H);
+  x.strokeStyle = 'rgba(0,0,0,.06)'; x.lineWidth = 1;
+  for (let gx = 50; gx < L.W; gx += 50) { x.beginPath(); x.moveTo(gx, 0); x.lineTo(gx, L.H); x.stroke(); }
+  for (let gy = 50; gy < L.H; gy += 50) { x.beginPath(); x.moveTo(0, gy); x.lineTo(L.W, gy); x.stroke(); }
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  L.slots.forEach((s, i) => {
+    x.clearRect(s.x, s.y, s.w, s.h);
+    x.save(); x.setLineDash([12 * k, 8 * k]); x.strokeStyle = '#e8456b'; x.lineWidth = 3 * k; x.strokeRect(s.x + 1.5 * k, s.y + 1.5 * k, s.w - 3 * k, s.h - 3 * k); x.restore();
+    x.fillStyle = 'rgba(200,40,80,.85)';
+    x.font = `${Math.round(28 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`; x.fillText(`사진 ${i + 1}`, s.x + s.w / 2, s.y + s.h / 2 - 16 * k);
+    x.font = `${Math.round(14 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`; x.fillText('이 칸은 투명하게 비워 주세요', s.x + s.w / 2, s.y + s.h / 2 + 18 * k);
+  });
+  const f = L.footer, ins = 8 * k;
+  x.save(); x.setLineDash([10 * k, 7 * k]); x.strokeStyle = 'rgba(60,110,200,.7)'; x.lineWidth = 2 * k;
+  x.strokeRect(ins, f.y + ins, L.W - 2 * ins, f.h - 2 * ins); x.restore();
+  x.fillStyle = 'rgba(40,80,160,.8)';
+  x.font = `${Math.round(16 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`;
+  x.fillText('제목·문구 자리 · 자유롭게 꾸며요', L.W / 2, f.y + f.h * 0.42);
+  x.font = `${Math.round(11 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`;
+  x.fillText(`Moment Cut ${LAY_NAME[lay]} 프레임 · ${c.width}×${c.height}px · PNG로 저장해 올려 주세요`, L.W / 2, f.y + f.h * 0.72);
+  return c;
+}
+function downloadTemplate() {
+  const lay = MC.state.cfg.layout, c = makeTemplate(lay);
+  const name = `momentcut-template-${lay}-${c.width}x${c.height}.png`;
+  try { c.toBlob(b => { if (b) { MC.download(b, name); MC.toast(`${LAY_NAME[lay]} 템플릿을 받았어요`); } else MC.toast('템플릿을 만들지 못했어요'); }, 'image/png'); }
+  catch (e) { MC.toast('템플릿을 만들지 못했어요'); }
+  return c;
+}
+
 /* ---------------- UI ---------------- */
+const V = (n, d) => `var(--mc-${n}, ${d})`;
 const CSS = `
-.st-pro{font-size:11px;background:var(--gold);color:#2a1d00;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
 .st-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px}
 .st-btns > *{flex:1 1 auto}
 .st-sm{font-size:13px !important;padding:6px 9px !important;border-radius:9px !important}
 .st-sm:disabled{opacity:.45;cursor:default}
-.st-file{position:relative;overflow:hidden;cursor:pointer}
+.st-file{position:relative;overflow:hidden;cursor:pointer;text-align:center}
 .st-file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
-.st-range{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted);margin-top:10px}
-.st-range span{width:46px;flex:none}
-.st-range input{flex:1;accent-color:var(--gold)}
+.st-range{display:flex;align-items:center;gap:10px;font-size:14px;color:${V('muted', 'var(--muted)')};margin-top:10px}
+.st-range span{width:74px;flex:none}
+.st-range input{flex:1;min-width:0;accent-color:${V('accent', 'var(--gold)')}}
+.st-range b{width:40px;flex:none;text-align:right;font-weight:normal;font-size:12px}
 .st-save{display:flex;gap:8px;margin-bottom:6px}
 .st-save input{flex:1;min-width:0}
 .st-save button{flex:none;padding:9px 16px !important;font-size:15px !important}
-.st-row{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.04);margin-top:8px}
-.st-row.on{border-color:var(--gold);background:rgba(242,193,78,.1)}
+.st-row{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid ${V('border', 'var(--line)')};border-radius:${V('radius', '12px')};background:${V('surface-2', 'rgba(255,255,255,.04)')};margin-top:8px}
+.st-row.on{border-color:${V('accent', 'var(--gold)')};background:rgba(242,193,78,.1)}
 .st-row canvas{height:64px;width:auto;max-width:96px;border-radius:4px;flex:none}
 .st-row .nm{flex:1;min-width:0;font-size:14px;line-height:1.35;overflow:hidden}
 .st-row .nm b{display:block;font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-row .nm small{color:var(--muted);font-size:12px}
+.st-row .nm small{color:${V('muted', 'var(--muted)')};font-size:12px}
 .st-row .bt{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:180px}
-.st-empty{font-size:13px;color:var(--muted);padding:10px 2px}
-#stPreMine[hidden],#stLogoOpts[hidden]{display:none}
+.st-empty{font-size:13px;color:${V('muted', 'var(--muted)')};padding:10px 2px}
+.st-det{border:1px solid ${V('border', 'var(--line)')};border-radius:${V('radius', '12px')};background:${V('surface-2', 'rgba(255,255,255,.04)')};margin:0 0 10px;padding:0 12px}
+.st-det > summary{cursor:pointer;list-style:none;padding:12px 0;font-size:15px;color:${V('text', 'var(--text)')};display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:${V('font-ui', 'inherit')}}
+.st-det > summary::-webkit-details-marker{display:none}
+.st-det > summary::after{content:'';width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);opacity:.55;transition:transform .2s;margin-right:4px}
+.st-det[open] > summary::after{transform:rotate(225deg)}
+.st-det > summary small{color:${V('muted', 'var(--muted)')};font-size:12px;margin-left:auto}
+.st-det > .st-in{padding:0 0 12px}
+.st-colors{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.st-colors label{display:flex;align-items:center;gap:6px;font-size:13px;color:${V('muted', 'var(--muted)')}}
+.st-colors input[type=color]{width:38px;height:30px;border:1px solid ${V('border', 'var(--line)')};border-radius:8px;background:none;padding:0;cursor:pointer}
+.st-sub{font-size:13px;color:${V('muted', 'var(--muted)')};margin:12px 0 6px}
+.st-txtlist{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.st-txtlist button{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-txted{border-top:1px dashed ${V('border', 'var(--line)')};margin-top:10px;padding-top:6px}
+.st-code{width:100%;min-height:62px;box-sizing:border-box;font:12px/1.4 ui-monospace,Menlo,monospace;color:${V('text', 'var(--text)')};background:${V('surface', 'rgba(0,0,0,.2)')};border:1px solid ${V('border', 'var(--line)')};border-radius:10px;padding:8px;resize:vertical;word-break:break-all}
+#stPreMine[hidden],#stLogoOpts[hidden],.st-txted[hidden],[data-st-hide][hidden]{display:none}
 #stPreMine .tiles button{position:relative}
-#stPreMine .st-badge{position:absolute;top:4px;right:4px;font-size:10px;background:var(--gold);color:#2a1d00;border-radius:5px;padding:0 4px}
+#stPreMine .st-badge{position:absolute;top:4px;right:4px;font-size:10px;background:${V('accent', 'var(--gold)')};color:#2a1d00;border-radius:5px;padding:0 4px}
 `;
 
 function edLabel(ed) { return ed === 'ny' ? '설날' : '크리스마스'; }
@@ -323,48 +749,137 @@ function tileCanvas(fr, scale) {
   try { MC.compose(c, {...fr.cfg, layout:MC.state.cfg.layout, preset:''}, [], {scale}); } catch (e) { console.warn(e); }
   return c;
 }
-
-function buildEditorTab() {
-  const tabs = MC.$('#tabs'), body = MC.$('#s-edit .tabbody');
-  if (!tabs || !body) return;
-  const btn = h('button', {'data-t':'mine', text:'내 프레임'});
+function tabButton(t, label) {
+  const btn = h('button', {'data-t':t, text:label});
   btn.onclick = () => {   // same switching as the core tabs
     MC.$$('#tabs button').forEach(x => x.classList.toggle('on', x === btn));
-    MC.$$('#s-edit .tab').forEach(t => t.classList.toggle('on', t.dataset.t === 'mine'));
-    syncLogoUI(); refreshLists();
+    MC.$$('#s-edit .tab').forEach(x => x.classList.toggle('on', x.dataset.t === t));
+    syncAll(); refreshLists();
+    if (t === 'make' || selTxt) MC.render();   // shows / hides the text selection box
   };
-  tabs.appendChild(btn);
+  return btn;
+}
+function range(id, label, min, max, step, onInput) {
+  const inp = h('input', {type:'range', id, min:String(min), max:String(max), step:String(step), 'aria-label':label});
+  const val = h('b', {id:id + 'V'});
+  inp.oninput = () => { onInput(+inp.value); val.textContent = inp.value; };
+  return h('label', {class:'st-range'}, h('span', {text:label}), inp, val);
+}
+function color(id, label, onInput) {
+  const inp = h('input', {type:'color', id, 'aria-label':label});
+  inp.oninput = () => onInput(inp.value);
+  return h('label', null, label, inp);
+}
+function chipRow(id, items, onPick) {
+  const box = h('div', {class:'chips', id});
+  items.forEach(it => box.appendChild(h('button', {'data-v':it.id, text:it.name, onclick:() => onPick(it.id)})));
+  return box;
+}
+function det(title, id, open, ...kids) {
+  return h('details', {class:'st-det', id, open:!!open}, h('summary', null, title, h('small', {id:id + 'Sum'})), h('div', {class:'st-in'}, ...kids));
+}
+function setVal(id, v) { const e = MC.$('#' + id); if (e) e.value = String(v); const b = MC.$('#' + id + 'V'); if (b) b.textContent = String(v); }
 
-  const posChips = h('div', {class:'chips', id:'stPosChips'});
-  POS.forEach(p => posChips.appendChild(h('button', {'data-v':p.id, text:p.name, onclick:() => setPos(p.id)})));
-  const size = h('input', {type:'range', id:'stSize', min:'30', max:'100', step:'5', value:'70', 'aria-label':'로고 크기'});
-  const opac = h('input', {type:'range', id:'stOpac', min:'20', max:'100', step:'5', value:'100', 'aria-label':'로고 투명도'});
-  size.oninput = () => setLogo({size:+size.value / 100});
-  opac.oninput = () => setLogo({opacity:+opac.value / 100});
+function buildMakeTab(body) {
+  // 1. 프레임 그림
+  const ovFile = h('input', {type:'file', accept:'image/png,image/webp,image/jpeg', id:'stOvFile', 'aria-label':'프레임 그림 고르기'});
+  ovFile.onchange = onOverlayFile;
+  const ovPos = chipRow('stOvPos', [{id:'over', name:'사진 위에'}, {id:'under', name:'사진 아래에'}], setOverlayPos);
+  const secOv = det('프레임 그림 올리기', 'stDetOv', true,
+    h('div', {class:'st-btns'},
+      h('button', {class:'secondary st-sm', id:'stTpl', text:'템플릿 받기', onclick:downloadTemplate}),
+      h('label', {class:'secondary st-sm st-file'}, '그림 고르기', ovFile),
+      h('button', {class:'secondary st-sm', id:'stOvDel', text:'그림 빼기', onclick:removeOverlay})),
+    h('div', {class:'small', id:'stOvNote'}),
+    h('div', {'data-st-hide':'', id:'stOvPosWrap', hidden:!HAS_LAYER}, h('div', {class:'st-sub', text:'그림 위치'}), ovPos),
+    h('div', {class:'st-btns', style:'margin-top:10px'}, h('button', {class:'secondary st-sm', text:'기본 장식·글자 끄기', onclick:plainFrame})),
+    h('div', {class:'small', text:'템플릿을 받아 사진 칸을 투명하게 비운 PNG를 만들어 올려 주세요. 모양(세로·가로·사각형)마다 따로 넣을 수 있어요.'}));
+
+  // 2. 색 직접 고르기
+  const secFx = det('색 직접 고르기', 'stDetFx', false,
+    h('div', {class:'st-sub', text:'배경'}),
+    chipRow('stFxMode', FX_MODES, m => setFx({mode:m})),
+    h('div', {class:'st-colors'}, color('stFxC1', '색 1', v => setFx({c1:v})), color('stFxC2', '색 2', v => setFx({c2:v}))),
+    h('div', {id:'stFxAngleWrap', 'data-st-hide':''}, range('stFxAngle', '방향', 0, 360, 5, v => setFx({angle:v}))),
+    h('div', {id:'stFxSizeWrap', 'data-st-hide':''}, range('stFxSize', '무늬 크기', 8, 80, 1, v => setFx({size:v}))),
+    h('div', {class:'st-sub', text:'글자와 테두리'}),
+    h('div', {class:'st-colors'},
+      color('stColTitle', '제목', v => setCore('titleColor', v)),
+      color('stColText', '문구', v => setCore('textColor', v)),
+      color('stColBorder', '사진 테두리', v => setCore('borderColor', v))),
+    h('div', {class:'small', text:'색을 바꾸면 배경 탭의 "직접 만든 배경"으로 바뀌어요.'}));
+
+  // 3. 사진 칸 다듬기 (needs core support)
+  const secSlot = det('사진 칸 다듬기', 'stDetSlot', false,
+    range('stSlR', '모서리', 0, 60, 1, v => setSlot('slotRadius', v)),
+    range('stSlG', '사진 간격', 0, 60, 1, v => setSlot('slotGap', v)),
+    range('stSlM', '바깥 여백', -50, 60, 1, v => setSlot('slotMargin', v)),
+    range('stSlBW', '사진 선', 0, 12, 1, v => setSlotBorder({w:v})),
+    h('div', {class:'st-colors'}, color('stSlBC', '선 색', v => setSlotBorder({c:v}))),
+    range('stSlS', '그림자', 0, 100, 5, v => setSlot('slotShadow', v / 100)),
+    h('div', {class:'st-btns', style:'margin-top:10px'}, h('button', {class:'secondary st-sm', text:'처음대로', onclick:resetSlots})),
+    h('div', {class:'small', text:'간격과 여백을 바꾸면 사진 크기가 맞춰 바뀌어요. 프레임 그림을 쓴다면 템플릿을 다시 받아 주세요.'}));
+  secSlot.hidden = !HAS_SLOTS;
+
+  // 4. 글자 더 넣기
+  const fontChips = chipRow('stTxFont', fonts().map(f => ({id:f.id, name:f.name})), v => setTxt({font:v}));
+  const txIn = h('input', {type:'text', id:'stTxIn', maxlength:'40', placeholder:'넣을 글자'});
+  txIn.oninput = () => setTxt({t:txIn.value}, true);
+  const secTx = det('글자 더 넣기', 'stDetTx', false,
+    h('div', {class:'st-txtlist', id:'stTxList'}),
+    h('div', {class:'st-btns'}, h('button', {class:'secondary st-sm', id:'stTxAdd', text:'+ 글자 추가', onclick:addText})),
+    h('div', {class:'st-txted', id:'stTxEd', hidden:true},
+      txIn,
+      h('div', {class:'st-sub', text:'글꼴'}), fontChips,
+      range('stTxSize', '크기', 8, 120, 1, v => setTxt({size:v})),
+      h('div', {class:'st-colors'}, color('stTxC', '글자 색', v => setTxt({c:v})), color('stTxO', '외곽선 색', v => setTxt({o:v, ow:curTxt() && !curTxt().ow ? 2 : undefined}))),
+      range('stTxOW', '외곽선', 0, 12, 1, v => setTxt({ow:v})),
+      range('stTxX', '가로 위치', 0, 100, 1, v => setTxt({x:v / 100})),
+      range('stTxY', '세로 위치', 0, 100, 1, v => setTxt({y:v / 100})),
+      range('stTxR', '기울기', -90, 90, 1, v => setTxt({r:v})),
+      h('div', {class:'st-btns', style:'margin-top:10px'},
+        h('button', {class:'secondary st-sm', text:'복제', onclick:dupText}),
+        h('button', {class:'secondary st-sm', text:'이 글자 지우기', onclick:delText}))),
+    h('div', {class:'small', text:'미리보기에서 글자를 끌어서 옮길 수도 있어요. 최대 5개까지 넣을 수 있어요.'}));
+
+  // 5. 프레임 스티커
+  const secPin = det('프레임 스티커', 'stDetPin', false,
+    h('div', {class:'small', id:'stPinNote'}),
+    h('div', {class:'st-btns', style:'margin-top:8px'},
+      h('button', {class:'secondary st-sm', id:'stPinAdd', text:'붙인 스티커 고정하기', onclick:pinStickers}),
+      h('button', {class:'secondary st-sm', id:'stPinUndo', text:'고정 풀기', onclick:unpinStickers}),
+      h('button', {class:'secondary st-sm', id:'stPinClr', text:'고정 스티커 지우기', onclick:clearPins})),
+    h('div', {class:'small', text:'고정한 스티커는 프레임에 함께 저장되고, 새로 찍을 때도 그대로 붙어 있어요.'}));
+
+  // 6. 로고
+  const posChips = chipRow('stPosChips', POS, setPos);
   const logoFile = h('input', {type:'file', accept:'image/png,image/jpeg', id:'stLogoFile', 'aria-label':'로고 파일 고르기'});
   logoFile.onchange = onLogoFile;
+  const secLogo = det('로고 넣기', 'stDetLogo', false,
+    h('div', {class:'st-btns'},
+      h('label', {class:'secondary st-sm st-file'}, '로고 파일 고르기', logoFile),
+      h('button', {class:'secondary st-sm', id:'stLogoDel', text:'로고 빼기', onclick:removeLogo})),
+    h('div', {class:'small', text:'PNG나 JPG를 올려 주세요. 배경이 투명한 PNG가 가장 깔끔해요.'}),
+    h('div', {id:'stLogoOpts', hidden:true},
+      h('div', {class:'st-sub', text:'로고 위치'}), posChips,
+      range('stSize', '크기', 30, 100, 5, v => setLogo({size:v / 100})),
+      range('stOpac', '투명도', 20, 100, 5, v => setLogo({opacity:v / 100})),
+      h('div', {class:'small', id:'stPosNote'})));
+
+  body.appendChild(h('div', {class:'tab', 'data-t':'make'}, h('section', null, secOv, secFx, secSlot, secTx, secPin, secLogo)));
+}
+
+function buildMineTab(body) {
   const nameIn = h('input', {type:'text', id:'stName', maxlength:'30', placeholder:'프레임 이름 (예: 우리 교회 송년회)'});
   nameIn.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveCurrent(); } };
   const impFile = h('input', {type:'file', accept:'.json,application/json', id:'stImport', 'aria-label':'프레임 파일 고르기'});
   impFile.onchange = onImportFile;
-  const logoTitle = h('h3', null, '로고 넣기', h('span', {class:'st-pro', text:'PRO'}));
-
-  const panel = h('div', {class:'tab', 'data-t':'mine'},
-    h('section', null,
-      logoTitle,
-      h('div', {class:'st-btns'},
-        h('label', {class:'secondary st-sm st-file'}, '로고 파일 고르기', logoFile),
-        h('button', {class:'secondary st-sm', id:'stLogoDel', text:'로고 빼기', onclick:removeLogo})),
-      h('div', {class:'small', text:'PNG나 JPG를 올려 주세요. 배경이 투명한 PNG가 가장 깔끔해요.'}),
-      h('div', {id:'stLogoOpts', hidden:true},
-        h('h3', {text:'로고 위치', style:'margin-top:12px'}), posChips,
-        h('label', {class:'st-range'}, h('span', {text:'크기'}), size),
-        h('label', {class:'st-range'}, h('span', {text:'투명도'}), opac),
-        h('div', {class:'small', id:'stPosNote'}))),
+  const code = h('textarea', {class:'st-code', id:'stCode', rows:'3', placeholder:'받은 공유 코드를 여기에 붙여 넣어 주세요', spellcheck:'false', autocomplete:'off'});
+  body.appendChild(h('div', {class:'tab', 'data-t':'mine'},
     h('section', null,
       h('h3', {text:'내 프레임으로 저장'}),
       h('div', {class:'st-save'}, nameIn, h('button', {class:'primary green', id:'stSave', text:'저장', onclick:saveCurrent})),
-      h('div', {class:'small', text:'지금 꾸민 프레임(배경·장식·글자·로고)을 저장해요. 사진과 스티커는 저장되지 않아요.'}),
+      h('div', {class:'small', text:'지금 꾸민 프레임(배경·장식·글자·그림·고정 스티커·로고)을 저장해요. 사진은 저장되지 않아요.'}),
       h('div', {id:'stList'}),
       h('div', {class:'small', text:'적용해도 모양(세로·가로·사각형)은 지금 고른 그대로예요.'})),
     h('section', null,
@@ -372,8 +887,23 @@ function buildEditorTab() {
       h('div', {class:'st-btns'},
         h('button', {class:'secondary st-sm', id:'stExport', text:'파일로 내보내기', onclick:() => exportFrame(null)}),
         h('label', {class:'secondary st-sm st-file'}, '파일에서 불러오기', impFile)),
-      h('div', {class:'small', text:'내보낸 .momentcut-frame.json 파일을 다른 기기에서 불러오면 같은 프레임을 쓸 수 있어요.'})));
-  body.appendChild(panel);
+      h('div', {class:'small', text:'.momentcut-frame.json 파일에는 프레임 그림과 로고도 함께 들어가요.'})),
+    h('section', null,
+      h('h3', {text:'공유 코드'}),
+      code,
+      h('div', {class:'st-btns', style:'margin-top:8px'},
+        h('button', {class:'secondary st-sm', id:'stCodeCopy', text:'지금 프레임 코드 복사', onclick:copyShareCode}),
+        h('button', {class:'secondary st-sm', id:'stCodeLoad', text:'코드로 불러오기', onclick:loadShareCode})),
+      h('div', {class:'small', text:'짧은 글자 코드로 프레임을 보내요. 그림과 로고는 코드에 들어가지 않아요.'}))));
+}
+
+function buildEditorTabs() {
+  const tabs = MC.$('#tabs'), body = MC.$('#s-edit .tabbody');
+  if (!tabs || !body) return;
+  tabs.appendChild(tabButton('make', '만들기'));
+  tabs.appendChild(tabButton('mine', '내 프레임'));
+  buildMakeTab(body);
+  buildMineTab(body);
 }
 
 function buildFrameRow() {
@@ -387,6 +917,14 @@ function buildFrameRow() {
   else prePresets.parentNode.appendChild(sec);
 }
 
+function frameTags(cfg) {
+  const t = [];
+  if (cfg.overlay) t.push('그림');
+  if (cfg.logo) t.push('로고');
+  if (cfg.texts) t.push('글자 ' + cfg.texts.length);
+  if (cfg.frameStickers) t.push('스티커 ' + cfg.frameStickers.length);
+  return t;
+}
 function refreshLists() {
   if (!built) return;
   const list = loadFrames(), cur = sig(MC.state.cfg);
@@ -400,7 +938,7 @@ function refreshLists() {
       const b = h('button', {class:sig(fr.cfg) === cur ? 'on' : '', title:fr.name, 'aria-label':'내 프레임 ' + fr.name});
       b.appendChild(tileCanvas(fr, lay === 'strip' ? 0.1 : 0.07));
       b.appendChild(document.createTextNode(fr.name));
-      if (fr.cfg.logo) b.appendChild(h('span', {class:'st-badge', text:'로고'}));
+      if (fr.cfg.logo || fr.cfg.overlay) b.appendChild(h('span', {class:'st-badge', text:fr.cfg.overlay ? '그림' : '로고'}));
       b.onclick = () => applyFrame(fr);
       box.appendChild(b);
     });
@@ -413,7 +951,7 @@ function refreshLists() {
     list.forEach(fr => {
       const row = h('div', {class:'st-row' + (sig(fr.cfg) === cur ? ' on' : '')});
       row.appendChild(tileCanvas(fr, lay === 'strip' ? 0.08 : 0.06));
-      row.appendChild(h('div', {class:'nm'}, h('b', {text:fr.name}), h('small', {text:edLabel(fr.cfg.edition) + (fr.cfg.logo ? ' · 로고' : '')})));
+      row.appendChild(h('div', {class:'nm'}, h('b', {text:fr.name}), h('small', {text:[edLabel(fr.cfg.edition), ...frameTags(fr.cfg)].join(' · ')})));
       row.appendChild(h('div', {class:'bt'},
         h('button', {class:'secondary st-sm', text:'적용', onclick:() => applyFrame(fr)}),
         h('button', {class:'secondary st-sm', text:'이름 바꾸기', onclick:() => renameFrame(fr.id)}),
@@ -424,16 +962,18 @@ function refreshLists() {
   }
 }
 
+/* ---------------- sync controls from state.cfg ---------------- */
+function syncAll() { if (!built) return; syncLogoUI(); syncOverlayUI(); syncFxUI(); syncSlotUI(); syncTextUI(); syncPinUI(); }
 function syncLogoUI() {
   if (!built) return;
   const lg = MC.state.cfg.logo, opts = MC.$('#stLogoOpts'), del = MC.$('#stLogoDel');
   if (opts) opts.hidden = !lg;
   if (del) del.disabled = !lg;
+  const sum = MC.$('#stDetLogoSum'); if (sum) sum.textContent = lg ? '넣음' : '';
   if (!lg) return;
   MC.$$('#stPosChips button').forEach(b => b.classList.toggle('on', b.dataset.v === lg.pos));
-  const s = MC.$('#stSize'), o = MC.$('#stOpac');
-  if (s) s.value = String(Math.round(clamp(+lg.size, 0.3, 1, 0.7) * 100));
-  if (o) o.value = String(Math.round(clamp(+lg.opacity, 0.2, 1, 1) * 100));
+  setVal('stSize', Math.round(clamp(+lg.size, 0.3, 1, 0.7) * 100));
+  setVal('stOpac', Math.round(clamp(+lg.opacity, 0.2, 1, 1) * 100));
   const note = MC.$('#stPosNote');
   if (note) {
     const strip = MC.state.cfg.layout === 'strip';
@@ -443,9 +983,164 @@ function syncLogoUI() {
       : '제목 옆 빈 자리에 들어가서 글자를 가리지 않아요.';
   }
 }
+function syncOverlayUI() {
+  const c = MC.state.cfg, ov = c.overlay || {}, lay = c.layout;
+  const tpl = MC.$('#stTpl'); if (tpl) tpl.textContent = `템플릿 받기 (${LAY_NAME[lay]})`;
+  const del = MC.$('#stOvDel'); if (del) del.disabled = !ov[lay];
+  MC.$$('#stOvPos button').forEach(b => b.classList.toggle('on', b.dataset.v === (ov.pos === 'under' && HAS_LAYER ? 'under' : 'over')));
+  const note = MC.$('#stOvNote');
+  if (note) note.textContent = LAYOUTS.map(l => `${LAY_NAME[l]} ${ov[l] ? '있음' : '없음'}`).join(' · ') +
+    (ov[lay] && !HAS_LAYER ? ' · 그림은 사진 위에 놓여요.' : ov[lay] && ov.pos === 'under' ? ' · 그림이 사진 아래에 깔려요.' : ov[lay] ? ' · 그림이 사진 위에 놓여요.' : '');
+  const sum = MC.$('#stDetOvSum'); if (sum) sum.textContent = ov[lay] ? '넣음' : '';
+}
+function syncFxUI() {
+  const c = MC.state.cfg, fx = fxOf(c), on = c.bg === 'studio';
+  MC.$$('#stFxMode button').forEach(b => b.classList.toggle('on', on && b.dataset.v === fx.mode));
+  setVal('stFxC1', fx.c1); setVal('stFxC2', fx.c2); setVal('stFxAngle', fx.angle); setVal('stFxSize', fx.size);
+  const aw = MC.$('#stFxAngleWrap'); if (aw) aw.hidden = !(fx.mode === 'grad' || fx.mode === 'stripes');
+  const sw = MC.$('#stFxSizeWrap'); if (sw) sw.hidden = !['dots', 'stripes', 'check'].includes(fx.mode);
+  const c2 = MC.$('#stFxC2'); if (c2) c2.disabled = fx.mode === 'solid';
+  setVal('stColTitle', hexOr(c.titleColor, '#ffffff')); setVal('stColText', hexOr(c.textColor, '#ffffff')); setVal('stColBorder', hexOr(c.borderColor, '#ffffff'));
+  const sum = MC.$('#stDetFxSum'); if (sum) sum.textContent = on ? (FX_MODES.find(m => m.id === fx.mode) || {}).name : '';
+}
+function baseGap(lay) { const L = MC.getLayout(lay), S = L.slots; return Math.round((lay === 'strip' ? S[1].y - S[0].y - S[0].h : S[1].x - S[0].x - S[0].w) / L.k); }
+function syncSlotUI() {
+  const c = MC.state.cfg, sec = MC.$('#stDetSlot');
+  if (sec) sec.hidden = !HAS_SLOTS;
+  if (!HAS_SLOTS) return;
+  setVal('stSlR', Number.isFinite(c.slotRadius) ? c.slotRadius : (c.border === 'round' ? 11 : 0));
+  setVal('stSlG', Number.isFinite(c.slotGap) ? c.slotGap : baseGap(c.layout));
+  setVal('stSlM', Number.isFinite(c.slotMargin) ? c.slotMargin : 0);
+  setVal('stSlBW', c.slotBorder ? c.slotBorder.w : 0);
+  setVal('stSlBC', c.slotBorder ? c.slotBorder.c : '#ffffff');
+  setVal('stSlS', Math.round((Number.isFinite(c.slotShadow) ? c.slotShadow : 0) * 100));
+  const sum = MC.$('#stDetSlotSum'); if (sum) sum.textContent = SLOT_KEYS.some(k => c[k] != null) ? '바꿈' : '';
+}
+function curTxt() { const a = MC.state.cfg.texts; return Array.isArray(a) ? a.find(t => t.id === selTxt) || null : null; }
+function syncTextUI() {
+  const arr = Array.isArray(MC.state.cfg.texts) ? MC.state.cfg.texts : [];
+  if (selTxt && !arr.some(t => t.id === selTxt)) selTxt = '';
+  const list = MC.$('#stTxList');
+  if (list) {
+    list.innerHTML = '';
+    arr.forEach((t, i) => list.appendChild(h('button', {class:'secondary st-sm' + (t.id === selTxt ? ' on' : ''), 'aria-pressed':t.id === selTxt ? 'true' : 'false',
+      text:(t.id === selTxt ? '✓ ' : '') + (t.t.trim() || `글자 ${i + 1}`), onclick:() => { selTxt = t.id; syncTextUI(); MC.render(); }})));
+  }
+  const add = MC.$('#stTxAdd'); if (add) add.disabled = arr.length >= MAX_TEXTS;
+  const sum = MC.$('#stDetTxSum'); if (sum) sum.textContent = arr.length ? arr.length + '개' : '';
+  const ed = MC.$('#stTxEd'), t = curTxt();
+  if (ed) ed.hidden = !t;
+  if (!t) return;
+  const inp = MC.$('#stTxIn'); if (inp && document.activeElement !== inp) inp.value = t.t;
+  MC.$$('#stTxFont button').forEach(b => b.classList.toggle('on', b.dataset.v === t.font));
+  setVal('stTxSize', Math.round(t.size)); setVal('stTxC', t.c); setVal('stTxO', t.o); setVal('stTxOW', t.ow);
+  setVal('stTxX', Math.round(t.x * 100)); setVal('stTxY', Math.round(t.y * 100)); setVal('stTxR', Math.round(t.r));
+}
+function syncPinUI() {
+  const n = (MC.state.cfg.frameStickers || []).length, live = (MC.state.stickers || []).length;
+  const note = MC.$('#stPinNote');
+  if (note) note.textContent = n ? `고정된 스티커 ${n}개 · 지금 붙인 스티커 ${live}개` : `고정된 스티커가 없어요. 스티커 탭에서 붙인 스티커 ${live}개를 고정할 수 있어요.`;
+  const a = MC.$('#stPinAdd'); if (a) a.disabled = !live;
+  const u = MC.$('#stPinUndo'); if (u) u.disabled = !n;
+  const c = MC.$('#stPinClr'); if (c) c.disabled = !n;
+  const sum = MC.$('#stDetPinSum'); if (sum) sum.textContent = n ? n + '개' : '';
+}
 
+/* ---------------- edits ---------------- */
 let renderT = null;
 function renderSoon() { if (renderT) return; renderT = setTimeout(() => { renderT = null; MC.render(); }, 30); }
+function setFx(patch) {
+  const c = MC.state.cfg, was = c.bg === 'studio';
+  c.bgFx = {...fxOf(c), ...patch, on:true};
+  for (const k of ['c1', 'c2']) c.bgFx[k] = hexOr(c.bgFx[k], DEF_FX[k]);
+  c.bg = 'studio'; c.preset = '';
+  autoTextColors(c, !was);
+  MC.markAll(); renderSoon(); syncFxUI();
+}
+function setCore(k, v) {
+  if (!HEX.test(v)) return;
+  MC.state.cfg[k] = v; MC.state.cfg.preset = '';
+  MC.markAll(); renderSoon();
+}
+function setSlot(k, v) { if (!HAS_SLOTS) return; MC.state.cfg[k] = v; renderSoon(); const s = MC.$('#stDetSlotSum'); if (s) s.textContent = '바꿈'; }
+function setSlotBorder(p) {
+  if (!HAS_SLOTS) return;
+  const c = MC.state.cfg, cur = c.slotBorder || {w:0, c:'#ffffff'};
+  const nb = {w:p.w != null ? p.w : (cur.w || 2), c:hexOr(p.c, cur.c)};
+  if (nb.w > 0) c.slotBorder = nb; else delete c.slotBorder;
+  renderSoon(); syncSlotUI();
+}
+function resetSlots() { const c = MC.state.cfg; SLOT_KEYS.forEach(k => delete c[k]); MC.render(); syncSlotUI(); MC.toast('사진 칸을 처음대로 되돌렸어요'); }
+function addText() {
+  const c = MC.state.cfg, arr = Array.isArray(c.texts) ? c.texts : (c.texts = []);
+  if (arr.length >= MAX_TEXTS) { MC.toast(`글자는 ${MAX_TEXTS}개까지 넣을 수 있어요`); return; }
+  const t = sanitizeText({t:'여기에 글자', font:'jua', size:26, c:hexOr(c.titleColor, '#ffffff'), o:'#000000', ow:0, x:0.5, y:0.45 + 0.05 * arr.length, r:0});
+  arr.push(t); selTxt = t.id;
+  MC.render(); syncTextUI();
+  const inp = MC.$('#stTxIn'); if (inp && inp.focus) { try { inp.focus(); if (inp.select) inp.select(); } catch (e) {} }
+  return t;
+}
+function setTxt(patch, keepInput) {
+  const t = curTxt();
+  if (!t) return;
+  for (const k in patch) if (patch[k] !== undefined) t[k] = patch[k];
+  Object.assign(t, sanitizeText(t), {id:t.id});
+  renderSoon();
+  if (!keepInput) syncTextUI();
+  else { const b = MC.$$('#stTxList button').find(x => x.getAttribute && x.getAttribute('aria-pressed') === 'true'); if (b) b.textContent = '✓ ' + (t.t.trim() || '글자'); }
+}
+function dupText() {
+  const c = MC.state.cfg, t = curTxt();
+  if (!t) return;
+  if (c.texts.length >= MAX_TEXTS) { MC.toast(`글자는 ${MAX_TEXTS}개까지 넣을 수 있어요`); return; }
+  const n = {...t, id:sid(), x:Math.min(1, t.x + 0.04), y:Math.min(1, t.y + 0.03)};
+  c.texts.push(n); selTxt = n.id; MC.render(); syncTextUI();
+}
+function delText() {
+  const c = MC.state.cfg;
+  if (!Array.isArray(c.texts)) return;
+  c.texts = c.texts.filter(t => t.id !== selTxt);
+  if (!c.texts.length) delete c.texts;
+  selTxt = ''; MC.render(); syncTextUI();
+}
+function pinStickers() {
+  const st = MC.state, c = st.cfg, L = layoutOf(c);
+  const pins = Array.isArray(c.frameStickers) ? c.frameStickers : [];
+  const keep = [];
+  let added = 0;
+  for (const s of st.stickers) {
+    if (s.a && !(MC.ART && MC.ART[s.a])) { keep.push(s); continue; }
+    if (pins.length >= MAX_PINS) { keep.push(s); continue; }
+    const p = sanitizePin({...s, k:L.k});
+    if (p) { pins.push(p); added++; } else keep.push(s);
+  }
+  if (!added) { MC.toast(st.stickers.length ? '고정할 수 있는 스티커가 없어요' : '스티커 탭에서 먼저 스티커를 붙여 주세요'); return 0; }
+  c.frameStickers = pins;
+  st.stickers = keep; st.active = -1; st.history = [];
+  MC.render(); syncPinUI();
+  MC.toast(keep.length ? `스티커 ${added}개를 고정했어요 (${keep.length}개는 고정할 수 없어요)` : `스티커 ${added}개를 프레임에 고정했어요`);
+  return added;
+}
+function unpinStickers() {
+  const st = MC.state, c = st.cfg, L = layoutOf(c);
+  if (!Array.isArray(c.frameStickers) || !c.frameStickers.length) return;
+  for (const p of c.frameStickers) {
+    const s = {x:p.x, y:p.y, s:p.s * L.k / (p.k || 1), r:p.r};
+    if (p.t === 'text') Object.assign(s, {t:'text', e:p.e, c:p.c}); else if (p.a) s.a = p.a; else s.e = p.e;
+    st.stickers.push(s);
+  }
+  delete c.frameStickers; st.history = [];
+  MC.render(); syncPinUI();
+  MC.toast('고정을 풀었어요. 이제 스티커 탭에서 옮길 수 있어요');
+}
+function clearPins() {
+  const c = MC.state.cfg;
+  if (!c.frameStickers) return;
+  if (!window.confirm('고정한 스티커를 모두 지울까요?')) return;
+  delete c.frameStickers; MC.render(); syncPinUI(); MC.toast('고정 스티커를 지웠어요');
+}
+
+/* ---------------- logo edits ---------------- */
 function setLogo(patch) {
   const lg = MC.state.cfg.logo;
   if (!lg) return;
@@ -481,6 +1176,7 @@ async function onLogoFile(e) {
   MC.toast('로고를 넣었어요');
 }
 
+/* ---------------- save / rename / delete / file ---------------- */
 function saveCurrent() {
   const inp = MC.$('#stName');
   const c = MC.state.cfg;
@@ -507,14 +1203,14 @@ function deleteFrame(id) {
   const list = loadFrames(), i = list.findIndex(x => x.id === id);
   if (i < 0) return;
   if (!window.confirm(`"${list[i].name}" 프레임을 지울까요?`)) return;
-  list.splice(i, 1);
-  if (storeFrames(list)) { refreshLists(); MC.toast('지웠어요'); }
+  const [gone] = list.splice(i, 1);
+  if (storeFrames(list)) { refreshLists(); dropImages(overlayIds(gone.cfg)); MC.toast('지웠어요'); }
 }
 function fileName(name) {
   const n = String(name || 'frame').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '').replace(/\s+/g, '_').slice(0, 40) || 'frame';
   return n + '.momentcut-frame.json';
 }
-function exportFrame(fr) {
+async function exportFrame(fr) {
   let name, cfg;
   if (fr) { name = fr.name; cfg = fr.cfg; }
   else {
@@ -524,17 +1220,28 @@ function exportFrame(fr) {
     if (s.note) MC.toast('배경 사진은 파일에 들어가지 않아요');
   }
   if (!cfg) { MC.toast('내보내지 못했어요'); return; }
-  const data = {kind:'momentcut-frame', v:1, name, edition:cfg.edition, created:new Date().toISOString(), cfg};
+  cfg = clone(cfg);
+  const images = {};
+  let lost = 0;
+  for (const id of overlayIds(cfg)) {
+    const d = await readImageData(id);
+    if (d && LOGO_RE.test(d)) images[id] = d;
+    else { lost++; for (const L of LAYOUTS) if (cfg.overlay[L] === id) delete cfg.overlay[L]; }
+  }
+  if (cfg.overlay && !LAYOUTS.some(l => cfg.overlay[l])) delete cfg.overlay;
+  const data = {kind:'momentcut-frame', v:2, name, edition:cfg.edition, created:new Date().toISOString(), cfg};
+  if (Object.keys(images).length) data.images = images;
   const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
-  if (blob.size > MAX_FILE) { MC.toast('파일이 2MB를 넘어요. 로고를 더 작은 이미지로 바꿔 주세요.'); return; }
+  if (blob.size > MAX_FILE) { MC.toast('파일이 24MB를 넘어요. 그림이나 로고를 더 작은 이미지로 바꿔 주세요.'); return; }
   MC.download(blob, fileName(name));
+  if (lost) MC.toast('찾을 수 없는 프레임 그림은 빼고 내보냈어요');
   return data;
 }
 async function onImportFile(e) {
   const f = e.target.files && e.target.files[0];
   e.target.value = '';
   if (!f) return;
-  if (f.size > MAX_FILE) { MC.toast('2MB보다 큰 파일은 불러올 수 없어요'); return; }
+  if (f.size > MAX_FILE) { MC.toast('24MB보다 큰 파일은 불러올 수 없어요'); return; }
   let text;
   try { text = await f.text(); } catch (err) { MC.toast('파일을 읽지 못했어요'); return; }
   return importText(text);
@@ -543,52 +1250,213 @@ async function importText(text) {
   let raw;
   try { raw = JSON.parse(text); } catch (err) { MC.toast('Moment Cut 프레임 파일이 아니에요'); return false; }
   if (!raw || raw.kind !== 'momentcut-frame' || !raw.cfg || typeof raw.cfg !== 'object') { MC.toast('Moment Cut 프레임 파일이 아니에요'); return false; }
-  const hadLogo = !!raw.cfg.logo;
+  return importRaw(raw, 'file');
+}
+// raw = {name, cfg, images?}; images are copied into IndexedDB under new ids.
+async function importRaw(raw, via) {
+  const hadLogo = !!raw.cfg.logo, hadOv = !!raw.cfg.overlay;
   const fr = sanitizeFrame({name:raw.name, cfg:raw.cfg});
   if (!fr) { MC.toast('프레임을 읽지 못했어요'); return false; }
   fr.id = uid(); fr.at = Date.now();
-  let msg = `"${fr.name}" 프레임을 불러왔어요`;
-  if (fr.cfg.logo && !(await decodes(fr.cfg.logo.src))) { delete fr.cfg.logo; msg = '로고 이미지를 읽지 못해서 로고 없이 불러왔어요'; }
-  else if (hadLogo && !fr.cfg.logo) msg = '로고가 이미지 파일이 아니어서 로고 없이 불러왔어요';
-  if (!addFrame(fr)) return false;
-  MC.toast(msg);
+  const notes = [];
+  if (fr.cfg.logo && !(await decodes(fr.cfg.logo.src))) { delete fr.cfg.logo; notes.push('로고'); }
+  else if (hadLogo && !fr.cfg.logo && via === 'file') notes.push('로고');
+  if (fr.cfg.overlay) {
+    const imgs = raw.images && typeof raw.images === 'object' && !Array.isArray(raw.images) ? raw.images : {};
+    const map = {};
+    let lost = false;
+    for (const L of LAYOUTS) {
+      const id = fr.cfg.overlay[L];
+      if (!id) continue;
+      if (!(id in map)) {
+        const d = Object.prototype.hasOwnProperty.call(imgs, id) ? imgs[id] : null;
+        if (typeof d === 'string' && d.length <= 12e6 && LOGO_RE.test(d) && await decodes(d)) { map[id] = 'ov_' + uid(); await putImage(map[id], d); }
+        else map[id] = null;
+      }
+      if (map[id]) fr.cfg.overlay[L] = map[id]; else { delete fr.cfg.overlay[L]; lost = true; }
+    }
+    if (!LAYOUTS.some(l => fr.cfg.overlay[l])) delete fr.cfg.overlay;
+    if (lost && via === 'file') notes.push('프레임 그림');
+  } else if (hadOv && via === 'file') notes.push('프레임 그림');
+  if (!addFrame(fr)) { dropImages(overlayIds(fr.cfg)); return false; }
+  MC.toast(notes.length ? `${notes.join('과 ')}을 읽지 못해서 빼고 불러왔어요` : `"${fr.name}" 프레임을 불러왔어요`);
   return fr;
 }
 
-/* keep the logo when a preset tile is tapped (core applyPreset rebuilds cfg without unknown keys) */
+/* ---------------- share code (no pictures) ---------------- */
+function b64url(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unb64url(s) {
+  const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  const out = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+  return out;
+}
+async function pipe(bytes, Stream, kind) {
+  const r = new Response(new Blob([bytes]).stream().pipeThrough(new Stream(kind)));
+  return new Uint8Array(await r.arrayBuffer());
+}
+const canZip = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function' && typeof Response === 'function' && typeof Blob === 'function';
+async function makeShareCode() {
+  const {cfg} = snapshotCfg();
+  if (!cfg) return '';
+  delete cfg.logo; delete cfg.overlay;
+  const inp = MC.$('#stName');
+  const name = ((inp && inp.value || '').trim() || String(cfg.titleText || '').trim() || '공유 프레임').slice(0, 30);
+  const bytes = new TextEncoder().encode(JSON.stringify({n:name, c:cfg}));
+  if (canZip()) { try { return 'MC2.' + b64url(await pipe(bytes, CompressionStream, 'deflate-raw')); } catch (e) {} }
+  return 'MC1.' + b64url(bytes);
+}
+async function readShareCode(code) {
+  const s = String(code || '').replace(/\s+/g, '');
+  const m = /^MC([12])\.([A-Za-z0-9_-]{8,40000})$/.exec(s);
+  if (!m) return null;
+  try {
+    let bytes = unb64url(m[2]);
+    if (m[1] === '2') { if (!canZip()) return 'nozip'; bytes = await pipe(bytes, DecompressionStream, 'deflate-raw'); }
+    if (bytes.length > 200000) return null;
+    const o = JSON.parse(new TextDecoder().decode(bytes));
+    if (!o || typeof o !== 'object' || !o.c || typeof o.c !== 'object') return null;
+    return {name:typeof o.n === 'string' ? o.n : '', cfg:o.c};
+  } catch (e) { return null; }
+}
+async function copyShareCode() {
+  const code = await makeShareCode();
+  if (!code) { MC.toast('코드를 만들지 못했어요'); return ''; }
+  const box = MC.$('#stCode');
+  if (box) box.value = code;
+  const notes = [];
+  if (MC.state.cfg.overlay || MC.state.cfg.logo) notes.push('그림과 로고는 빠져요');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(code); MC.toast(['공유 코드를 복사했어요', ...notes].join(' · ')); return code; }
+  } catch (e) {}
+  if (box && box.select) { try { box.focus(); box.select(); } catch (e) {} }
+  MC.toast('코드를 길게 눌러 복사해 주세요');
+  return code;
+}
+async function loadShareCode() {
+  const box = MC.$('#stCode');
+  const code = box ? box.value : '';
+  if (!String(code).trim()) { MC.toast('공유 코드를 붙여 넣어 주세요'); return false; }
+  const r = await readShareCode(code);
+  if (r === 'nozip') { MC.toast('이 브라우저에서는 이 코드를 열 수 없어요. 파일로 받아 주세요'); return false; }
+  if (!r) { MC.toast('올바른 공유 코드가 아니에요'); return false; }
+  const fr = await importRaw({name:r.name, cfg:r.cfg}, 'code');
+  if (fr && box) box.value = '';
+  return fr;
+}
+
+/* ---------------- drag extra texts on #out (only while 만들기 is open) ---------------- */
+let tdrag = null;
+function ptrOf(e, out) { const r = out.getBoundingClientRect(); return {x:(e.clientX - r.left) / r.width, y:(e.clientY - r.top) / r.height}; }
+function hitText(p) {
+  const c = MC.state.cfg, arr = Array.isArray(c.texts) ? c.texts : [], L = layoutOf(c);
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const t = arr[i];
+    if (!t.t || !t.t.trim()) continue;
+    const m = textMetrics(t, L, null), a = -t.r * Math.PI / 180;
+    const dx = (p.x - t.x) * L.W, dy = (p.y - t.y) * L.H, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+    if (Math.abs(lx) < m.w / 2 + 8 * L.k && Math.abs(ly) < m.px * 0.62) return t;
+  }
+  return null;
+}
+function bindDrag() {
+  const out = MC.$('#out');
+  if (!out || !out.addEventListener) return;
+  out.addEventListener('pointerdown', e => {
+    if (!makeOpen()) return;
+    const p = ptrOf(e, out), t = hitText(p);
+    if (!t) { if (selTxt) { selTxt = ''; syncTextUI(); } return; }   // let the core handle stickers
+    e.stopImmediatePropagation(); e.preventDefault();
+    selTxt = t.id; tdrag = {id:t.id, dx:p.x - t.x, dy:p.y - t.y};
+    try { out.setPointerCapture(e.pointerId); } catch (err) {}
+    const det = MC.$('#stDetTx'); if (det) det.open = true;
+    syncTextUI(); MC.render();
+  }, true);
+  out.addEventListener('pointermove', e => {
+    if (!tdrag) return;
+    e.stopImmediatePropagation();
+    const t = curTxt();
+    if (!t || t.id !== tdrag.id) { tdrag = null; return; }
+    const p = ptrOf(e, out);
+    t.x = clamp(p.x - tdrag.dx, 0, 1, t.x); t.y = clamp(p.y - tdrag.dy, 0, 1, t.y);
+    setVal('stTxX', Math.round(t.x * 100)); setVal('stTxY', Math.round(t.y * 100));
+    renderSoon();
+  }, true);
+  const end = e => { if (!tdrag) return; e.stopImmediatePropagation(); tdrag = null; syncTextUI(); };
+  out.addEventListener('pointerup', end, true);
+  out.addEventListener('pointercancel', end, true);
+}
+
+/* keep studio fields when a preset tile is tapped (core applyPreset rebuilds cfg without unknown keys) */
 function guardPresetTiles(sel) {
   const box = MC.$(sel);
   if (!box || !box.addEventListener) return;
   let held = null;
-  box.addEventListener('click', () => { held = MC.state.cfg.logo || null; }, true);
   box.addEventListener('click', () => {
-    if (held && !MC.state.cfg.logo) { MC.state.cfg.logo = held; MC.render(); }
-    held = null; refreshLists(); syncLogoUI();
+    const c = MC.state.cfg;
+    held = {};
+    for (const k of STUDIO_KEYS) if (c[k] !== undefined) held[k] = c[k];
+  }, true);
+  box.addEventListener('click', () => {
+    if (held) {
+      const c = MC.state.cfg;
+      let changed = false;
+      for (const k in held) if (c[k] === undefined) { c[k] = held[k]; changed = true; }
+      if (changed) MC.render();
+    }
+    held = null; refreshLists(); syncAll();
+  });
+}
+// The core's setBg() picks text colours from the plain colour; for 'studio' use the drawn colours.
+function guardBgTiles() {
+  const box = MC.$('#bgs');
+  if (!box || !box.addEventListener) return;
+  box.addEventListener('click', () => {
+    const c = MC.state.cfg;
+    if (c.bg === 'studio') { c.bgFx = {...fxOf(c), on:true}; autoTextColors(c, true); MC.markAll(); MC.render(); }
+    syncFxUI();
   });
 }
 
 MC.hooks.onShow.push(id => {
-  if (id === 's-frame' || id === 's-edit') checkPro().then(() => { refreshLists(); syncLogoUI(); });
+  if (id === 's-frame' || id === 's-edit') checkPro().then(() => { refreshLists(); syncAll(); });
 });
-MC.hooks.onEditor.push(() => { syncLogoUI(); refreshLists(); });
+MC.hooks.onEditor.push(() => { syncAll(); refreshLists(); });
 
 MC.onReady(() => {
+  installBg();
+  try { const a = MC.getLayout('strip'), b = MC.getLayout('strip', {slotGap:0}); HAS_SLOTS = !!(b && b.slots && Math.abs(b.slots[1].y - a.slots[1].y) > 1); } catch (e) { HAS_SLOTS = false; }
+  ready = true;
+  // The core loads the saved cfg before modules can add the 'studio' background, so it may have swapped it out.
+  const c = MC.state.cfg;
+  if (c.bgFx && c.bgFx.on && c.bg !== 'studio') { c.bg = 'studio'; try { MC.savePrefs(); } catch (e) {} }
   const st = document.createElement('style');
   st.textContent = CSS;
   (document.head || document.body).appendChild(st);
-  buildEditorTab();
+  buildEditorTabs();
   buildFrameRow();
   built = true;
   guardPresetTiles('#presets');
   guardPresetTiles('#prePresets');
+  guardBgTiles();
+  bindDrag();
+  const tb = MC.$('#tabs');   // leaving 만들기 through a core tab: drop the text selection box
+  if (tb && tb.addEventListener) tb.addEventListener('click', () => { if (selTxt && !makeOpen()) renderSoon(); });
   ['#preLayoutSeg', '#layoutSeg'].forEach(sel => {
     const s = MC.$(sel);
-    if (s && s.addEventListener) s.addEventListener('click', () => setTimeout(() => { refreshLists(); syncLogoUI(); }, 0));
+    if (s && s.addEventListener) s.addEventListener('click', () => setTimeout(() => { refreshLists(); syncAll(); }, 0));
   });
-  checkPro().then(() => { refreshLists(); syncLogoUI(); });
+  checkPro().then(() => { refreshLists(); syncAll(); });
 });
 
 // internals for tests
 MC._studio = {sanitizeCfg, sanitizeFrame, logoBox, loadFrames, addFrame, applyFrame, importText, exportFrame, saveCurrent, KEY,
+  makeTemplate, onOverlayFile, removeOverlay, setOverlayPos, setFx, setSlot, setSlotBorder, addText, setTxt, hitText, pinStickers, unpinStickers,
+  makeShareCode, readShareCode, copyShareCode, loadShareCode, getOverlay, putImage, readImageData, inUse, deleteFrame,
+  caps:() => ({layer:HAS_LAYER, slots:HAS_SLOTS}), select:id => { selTxt = id; },
   setPro:v => { pro = v; }};
 })();

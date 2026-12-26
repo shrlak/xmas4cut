@@ -50,6 +50,7 @@
   let initPromise = null;
   let Purchases = null;
   let offeringsCache = null;
+  let rcReady = false;   // RevenueCat configured on this device
 
   function testUntil() { const v = Number(lsGet(LS_TEST) || 0); return v > now() ? v : 0; }
 
@@ -98,6 +99,7 @@
       let configured = false;
       try { configured = !!(await Purchases.isConfigured()).isConfigured; } catch (e) { /* older plugin */ }
       if (!configured) await Purchases.configure({ apiKey: key });
+      rcReady = true;
       if (typeof Purchases.addCustomerInfoUpdateListener === 'function') {
         try {
           Promise.resolve(Purchases.addCustomerInfoUpdateListener((info) => { applyInfo(info && info.customerInfo ? info.customerInfo : info); })).catch(() => {});
@@ -421,7 +423,7 @@
   const allFree = !!CFG.ALL_FREE;
   MC.entitled = allFree ? async () => true : entitled;
   MC.requirePro = allFree ? async () => true : requirePro;
-  if (allFree) { const st = document.createElement('style'); st.textContent = '.duo-pro,.st-pro{display:none!important}'; document.head.appendChild(st); }
+  if (allFree) { const st = document.createElement('style'); st.textContent = '.duo-pro,.st-pro,.mc-pro-chip{display:none!important}'; document.head.appendChild(st); }
   MC.billing = {
     FEATURES, PLANS,
     open: openPaywall, close,
@@ -433,6 +435,22 @@
     _computeFromCustomerInfo: computeFromCustomerInfo
   };
   MC.onReady(() => { ensure(); });
+
+  // Server entitlements (supabase/functions/revenuecat-webhook) need RevenueCat customers keyed by the Supabase user id.
+  // js/backend.js gives every device a (silent, anonymous) user; log RevenueCat in as that user before any purchase.
+  // A provider login keeps the same id (identity linking); switching to another account logs RevenueCat in as that one.
+  if (MC.backend && MC.backend.configured && typeof MC.backend.onUser === 'function' && isNative()) {
+    let rcUser = null;
+    MC.backend.onUser((u) => {
+      if (!u || u.id === rcUser) return;
+      ensure().then(() => {
+        if (!rcReady || !Purchases || typeof Purchases.logIn !== 'function' || u.id === rcUser) return;
+        rcUser = u.id;
+        return Purchases.logIn({ appUserID: u.id }).then((r) => applyInfo(r && r.customerInfo));
+      }).catch((e) => { rcUser = null; console.warn('[billing] RevenueCat logIn', e); });
+    });
+    MC.onReady(() => { MC.backend.session().catch((e) => console.warn('[billing] no backend session', e && e.code)); });
+  }
   // Re-check when the app comes back to the foreground (subscription may have changed in the store).
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;

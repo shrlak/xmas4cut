@@ -1,6 +1,8 @@
 // Moment Cut · 👯 멀리 있는 친구와 같이 찍기 (duo mode)
 // Two devices, each with its own camera, are joined into one 4:3 picture (host left, guest right).
 // Host (paid, MC.requirePro('duo')) opens a PeerJS peer 'mcduo-<6 digits>'; guest (free) connects with the code.
+// With the backend configured (js/backend.js) the code comes from the server and maps to a secret random peer id
+// (MC.rooms.create / MC.rooms.join), so the code can't be brute-forced and hosting can be entitlement-checked.
 // Media: guest calls host with its camera, host answers with its own. Control: JSON strings on a data connection.
 // Only the host shoots; composite shots are then sent to the guest so each person decorates their own copy.
 (function () {
@@ -25,6 +27,7 @@
   });
   const D = Object.assign({
     peer: null, conn: null, call: null, rv: null, live: null, ov: null, panel: null,
+    room: null,   // server room from MC.rooms.create('duo') when the backend is configured (js/backend.js)
     raf: 0, lastPaint: 0, timers: [], obs: [], suppress: 0, lastRx: 0, ending: false, busy: false,
   }, fresh());
   const ui = {};
@@ -120,8 +123,8 @@ body.duo-guest #timerSeg{pointer-events:none;opacity:.6}
         h('h2', { text: '👯 친구와 같이 찍기' }),
         h('p', { text: '서로 멀리 있어도 각자의 카메라로 한 프레임에 같이 찍혀요.' }),
         h('div', { class: 'duo-choices' }, [
-          h('button', { class: 'primary', on: { click: startHost } }, ['방 만들기', h('small', { text: 'Pro · 코드를 만들어 친구에게 알려요' })]),
-          h('button', { class: 'secondary', on: { click: () => openModal('guest') } }, ['코드 입력', h('small', { text: '친구에게 받은 코드로 들어가요 · 무료' })]),
+          h('button', { class: 'primary', on: { click: startHost } }, ['방 만들기', h('small', { text: '코드를 만들어 친구에게 알려요' })]),
+          h('button', { class: 'secondary', on: { click: () => openModal('guest') } }, ['코드 입력', h('small', { text: '친구에게 받은 코드로 들어가요' })]),
         ]),
       ]),
       host: h('div', {}, [
@@ -369,6 +372,8 @@ body.duo-guest #timerSeg{pointer-events:none;opacity:.6}
       if (opt.notify !== false) send({ t: 'bye' });
       const conn = D.conn, call = D.call, peer = D.peer;
       D.conn = D.call = D.peer = null;
+      const room = D.room; D.room = null;
+      if (room) room.close();   // server room: free the code right away (it would expire after 2 h anyway)
       setTimeout(() => {   // let 'bye' go out first
         try { call && call.close(); } catch (e) { }
         try { conn && conn.close(); } catch (e) { }
@@ -423,8 +428,22 @@ body.duo-guest #timerSeg{pointer-events:none;opacity:.6}
     } finally { D.busy = false; }
   }
   async function openRoom(n) {
-    const code = newCode();
-    const peer = new window.Peer(PREFIX + code, { debug: 0, config: { iceServers: await MC.iceServers(), iceCandidatePoolSize: 4 } });
+    // Backend configured: the server issues the 6-digit code and a secret 128-bit PeerJS id (room-create), so a code
+    // can only be turned into a connection through the rate-limited room-join. Otherwise: local code, id 'mcduo-'+code.
+    let code, peerId, room = null;
+    if (MC.rooms && MC.rooms.available()) {
+      try { room = await MC.rooms.create('duo'); }
+      catch (e) {
+        console.warn('duo room', e);
+        if (e && e.code === 'entitlement_required' && MC.billing && MC.billing.open) { endDuo(null); MC.billing.open('duo'); return; }
+        ui.hostStatus.textContent = MC.rooms.message(e, 'host');
+        endDuo(null, { keepModal: true });
+        return;
+      }
+      if (D.role !== 'host') { room.close(); return; }
+      D.room = room; code = room.code; peerId = room.peerId;
+    } else { code = newCode(); peerId = PREFIX + code; }
+    const peer = new window.Peer(peerId, { debug: 0, config: { iceServers: await MC.iceServers(), iceCandidatePoolSize: 4 } });
     if (D.role !== 'host') { try { peer.destroy(); } catch (e) { } return; }
     D.peer = peer;
     let opened = false, retryT = 0;
@@ -443,7 +462,11 @@ body.duo-guest #timerSeg{pointer-events:none;opacity:.6}
     peer.on('error', (e) => {
       if (D.peer !== peer) return;
       const type = e && e.type;
-      if (type === 'unavailable-id' && !opened && n < 5) { D.peer = null; try { peer.destroy(); } catch (_) { } openRoom(n + 1); return; }
+      if (type === 'unavailable-id' && !opened && n < 5) {
+        D.peer = null; try { peer.destroy(); } catch (_) { }
+        if (room && D.room === room) { D.room = null; room.close(); }   // get a fresh server room too
+        openRoom(n + 1); return;
+      }
       if (type === 'peer-unavailable') return;
       if (opened) { console.warn('duo peer', e); if (!D.connected) reconnectSoon(4000); return; }
       ui.hostStatus.textContent = '연결 서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.';
@@ -537,6 +560,12 @@ body.duo-guest #timerSeg{pointer-events:none;opacity:.6}
     if (!window.Peer) { ui.guestStatus.textContent = '연결 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'; return; }
     D.busy = true; D.role = 'guest'; D.hostId = PREFIX + code;
     ui.joinBtn.disabled = true; ui.guestStatus.textContent = '친구의 방을 찾는 중…';
+    if (MC.rooms && MC.rooms.available()) {
+      // Backend configured: trade the code for the host's secret peer id (rate-limited, so codes can't be guessed).
+      try { D.hostId = (await MC.rooms.join(code, 'duo')).peerId; }
+      catch (e) { console.warn('duo join', e); D.busy = false; failGuest(MC.rooms.message(e, 'guest')); return; }
+      if (D.role !== 'guest') { D.busy = false; return; }
+    }
     let peer;
     try { peer = await MC.makePeer(); } catch (e) { D.busy = false; failGuest('이 브라우저에서는 같이 찍기를 쓸 수 없어요.'); return; } finally { D.busy = false; }
     if (D.role !== 'guest') { try { peer.destroy(); } catch (e) { } return; }
