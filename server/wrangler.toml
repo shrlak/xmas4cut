@@ -1,0 +1,52 @@
+# Moment Cut API — Cloudflare Worker (Workers Free plan) + D1.
+# Setup: see ../firebase/README.md (Korean, step by step). Placeholders only — put real secrets in with
+#   npx wrangler secret put <NAME>
+# never in this file.
+name = "moment-cut-api"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+workers_dev = true
+preview_urls = false
+
+# Free plan: Cron Triggers are included. Daily housekeeping at 04:00 UTC (old rooms, counters, tickets).
+[triggers]
+crons = ["0 4 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "moment-cut"
+database_id = "REPLACE_ME"            # printed by: npx wrangler d1 create moment-cut
+migrations_dir = "migrations"
+
+[observability]
+enabled = true
+
+# Public, non-secret settings. Change → `npx wrangler deploy` (or edit in the dashboard: Worker → Settings → Variables).
+[vars]
+FIREBASE_PROJECT_ID = "REPLACE_ME"     # Firebase 프로젝트 ID (e.g. moment-cut-1a2b3)
+FIREBASE_SA_EMAIL = "REPLACE_ME"       # service account e-mail: firebase-adminsdk-xxxxx@<project>.iam.gserviceaccount.com
+PUBLIC_BASE_URL = "REPLACE_ME"         # this Worker's own URL, e.g. https://moment-cut-api.<subdomain>.workers.dev
+NATIVE_REDIRECT = "momentcut://auth/callback"
+WEB_RETURN_URLS = "https://shrlak.github.io/xmas4cut/"     # comma-separated; where web Kakao login may return to
+ALLOWED_ORIGINS = "https://shrlak.github.io,capacitor://localhost,https://localhost,http://localhost"
+GOOGLE_CLIENT_ID = "REPLACE_ME"        # Firebase → Authentication → Google → Web SDK configuration → Web client ID
+APPLE_SERVICES_ID = "REPLACE_ME"       # e.g. com.shrlak.momentcut.web (Apple Services ID)
+KAKAO_REST_API_KEY = "REPLACE_ME"      # Kakao Developers → 앱 키 → REST API 키 (a public client id)
+TURN_TTL_SECONDS = "3600"
+# Paid features: "false" while everything is free (js/config.js ALL_FREE = true). "true" = room-create needs 'pro'/'event'.
+ENFORCE_ENTITLEMENTS = "false"
+EVENT_PASS_PRODUCT_ID = "event_pass_7d"
+EVENT_PASS_DAYS = "7"
+
+# Secrets (set with `npx wrangler secret put NAME`; listed here only as documentation):
+#   FIREBASE_SA_PRIVATE_KEY     service account private_key (the whole "-----BEGIN PRIVATE KEY----- …" text)
+#   FIREBASE_SA_KEY_ID          (optional) service account private_key_id
+#   CF_TURN_KEY_ID              Cloudflare Realtime TURN key id
+#   CF_TURN_API_TOKEN           that TURN key's API token
+#   STATE_SECRET                random 32+ bytes (openssl rand -hex 32) — signs OAuth state, derives PKCE/nonce
+#   RATE_LIMIT_SALT             random (openssl rand -hex 16) — IPs are only stored as salted hashes
+#   GOOGLE_CLIENT_SECRET        Web client secret (same screen as GOOGLE_CLIENT_ID)
+#   KAKAO_CLIENT_SECRET         Kakao → 보안 → Client Secret
+#   KAKAO_ADMIN_KEY             (optional) Kakao Admin key, to withdraw Kakao consent on account deletion
+#   REVENUECAT_WEBHOOK_SECRET   random 32+ chars; same value in RevenueCat → Webhooks → Authorization header
+#   REVENUECAT_SECRET_API_KEY   (optional) RevenueCat secret API key (v1, sk_…) for REST re-sync

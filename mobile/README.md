@@ -58,14 +58,15 @@ npm run sync        # = 웹 파일을 www/로 복사 + npx cap sync
 
 ## 2-1. 로그인(Apple · Google · 카카오)과 서버 연결
 
-서버 설정은 **`../supabase/README.md`** 를 따라 한 번 하면 돼요. 앱 쪽은 이미 준비돼 있어요.
+서버 설정은 **`../firebase/README.md`** 를 따라 한 번 하면 돼요(Firebase 무료 Spark 플랜 + Cloudflare Worker 무료 플랜). 앱 쪽은 이미 준비돼 있어요.
 
-- **값 넣기**: `../js/backend-config.js`의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` → `npm run sync`.
-- **동작 방식**: 로그인 버튼을 누르면 제공자 로그인 화면이 앱 안 시스템 브라우저 시트(iOS SFSafariViewController, Android Chrome 맞춤 탭, `@capacitor/browser`)로 열리고, 끝나면 `momentcut://auth/callback?code=…` 딥링크로 앱에 돌아와요(`@capacitor/app`의 `appUrlOpen`). `js/auth.js`가 코드를 세션으로 바꾸고 시트를 닫아요(PKCE).
-- **iOS**: `ios/App/App/Info.plist`에 URL Type `momentcut`이 들어가 있어요. Xcode → Signing & Capabilities에 따로 추가할 것은 없어요(웹 방식 Apple 로그인이라 “Sign in with Apple” capability 없이도 동작). 나중에 기본 Apple 로그인 시트(네이티브)로 바꾸려면 그때 capability와 플러그인을 추가해요.
+- **값 넣기**: `../js/backend-config.js`의 `FIREBASE`(apiKey, authDomain, projectId, appId)와 `API_BASE`(Worker 주소) → `npm run sync`.
+- **동작 방식**: 앱에서는 세 로그인 모두 Moment Cut 서버(Cloudflare Worker)를 거쳐요. 로그인 버튼을 누르면 제공자 로그인 화면이 시스템 브라우저 시트(iOS SFSafariViewController, Android Chrome 맞춤 탭, `@capacitor/browser`)로 열리고, 끝나면 `momentcut://auth/callback?ticket=…` 딥링크로 앱에 돌아와요(`@capacitor/app`의 `appUrlOpen`). `js/auth.js`가 이 일회용 티켓을 앱만 가진 비밀값(verifier)과 함께 서버에 내고, Google·Apple은 `signInWithCredential`, 카카오는 Firebase 커스텀 토큰(`signInWithCustomToken`)으로 로그인해요. 앱 웹뷰 안에서 Firebase 팝업을 쓰지 않아서 iOS/Android 웹뷰 문제나 Google의 “웹뷰 로그인 금지” 정책에 걸리지 않아요.
+- **새 패키지 없음**: Firebase JS SDK는 `../lib/firebase.js`(직접 빌드한 파일)로 들어 있어요. 네이티브 Firebase 플러그인이나 `GoogleService-Info.plist` / `google-services.json`은 필요 없어요.
+- **iOS**: `ios/App/App/Info.plist`에 URL Type `momentcut`이 들어가 있어요. 웹 방식 Apple 로그인이라 Xcode의 “Sign in with Apple” capability 없이도 동작해요(Apple 개발자 사이트의 App ID에는 Sign in with Apple을 켜 두세요, `../firebase/README.md` 참고).
 - **Android**: `android/app/src/main/AndroidManifest.xml`의 MainActivity에 `momentcut://auth/callback` intent filter가 들어가 있어요.
-- **App Store 심사**: Google·카카오 로그인이 있으면 Apple 로그인도 같이 보여야 해요(지침 4.8, 이미 세 개 모두 표시). 계정 칩 → **계정 삭제**가 앱 안에 있어요(지침 5.1.1(v)). 심사 메모에 “로그인은 선택 사항이고, 로그인 없이 모든 촬영 기능을 쓸 수 있어요”라고 적어 주세요.
-- **새 플러그인 반영**: `npm install` 후 `npm run sync` (iOS `CapApp-SPM/Package.swift`는 Capacitor CLI가 자동으로 고쳐요. 손으로 고치지 마세요).
+- **App Store 심사**: Google·카카오 로그인이 있으면 Apple 로그인도 같이 보여야 해요(지침 4.8, 이미 세 개 모두 표시하고 iOS에서는 Apple을 항상 넣어요). 계정 칩 → **계정 삭제**가 앱 안에 있어요(지침 5.1.1(v)). 심사 메모에 “로그인은 선택 사항이고, 로그인 없이 모든 촬영 기능을 쓸 수 있어요”라고 적어 주세요.
+- **반영**: `npm run sync` (iOS `CapApp-SPM/Package.swift`는 Capacitor CLI가 자동으로 고쳐요. 손으로 고치지 마세요).
 
 ## 3. iOS — Xcode에서 빌드하고 App Store에 올리기
 

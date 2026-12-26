@@ -1,0 +1,8 @@
+# wrangler local state and secrets for `wrangler dev`
+.wrangler/
+node_modules/
+.dev.vars
+.dev.vars.*
+.env
+*.json.key
+*firebase-adminsdk*.json

@@ -54,7 +54,7 @@ if (existsSync(join(out, 'js', 'native.js')) && !html.includes('js/native.js')) 
   }
 }
 // Login / server features need these (js/backend.js and js/auth.js do nothing until js/backend-config.js is filled in).
-for (const tag of ['lib/supabase.js', 'js/backend-config.js', 'js/backend.js', 'js/auth.js']) {
+for (const tag of ['lib/firebase.js', 'js/backend-config.js', 'js/backend.js', 'js/auth.js']) {
   if (!html.includes(`src="${tag}"`)) console.warn(`warning: index.html does not load ${tag} (login, Cloudflare TURN and server rooms stay off)`);
 }
 if (!existsSync(join(here, '..', 'node_modules', '@capacitor', 'browser')) || !existsSync(join(here, '..', 'node_modules', '@capacitor', 'app'))) {

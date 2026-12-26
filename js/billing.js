@@ -436,9 +436,10 @@
   };
   MC.onReady(() => { ensure(); });
 
-  // Server entitlements (supabase/functions/revenuecat-webhook) need RevenueCat customers keyed by the Supabase user id.
-  // js/backend.js gives every device a (silent, anonymous) user; log RevenueCat in as that user before any purchase.
-  // A provider login keeps the same id (identity linking); switching to another account logs RevenueCat in as that one.
+  // Server entitlements (server/src/revenuecat.js, the Worker's /v1/revenuecat-webhook) need RevenueCat customers keyed
+  // by the Firebase uid. js/backend.js gives every device a (silent, anonymous) Firebase user; log RevenueCat in as that
+  // user before any purchase. A provider login keeps the same uid (linkWithCredential; Kakao maps to it on the server);
+  // switching to another account logs RevenueCat in as that one.
   if (MC.backend && MC.backend.configured && typeof MC.backend.onUser === 'function' && isNative()) {
     let rcUser = null;
     MC.backend.onUser((u) => {

@@ -1,13 +1,18 @@
-// Moment Cut login: Sign in with Apple, Google and Kakao through Supabase Auth (PKCE), plus account deletion.
-// Needs js/backend.js. Does nothing (no button) while the backend is not configured.
+// Moment Cut login: Sign in with Apple, Google and Kakao on Firebase Auth (free Spark plan), plus account deletion.
+// Needs js/backend.js (and lib/firebase.js). Does nothing (no button) while the backend is not configured.
 //
-// Web:    signInWithOAuth / linkIdentity redirect to the provider and back to MC.appBase(); supabase-js exchanges ?code=.
-// Native: the provider page opens in @capacitor/browser (SFSafariViewController / Chrome Custom Tabs), returns to
-//         momentcut://auth/callback?code=…, the App plugin's 'appUrlOpen' hands us the URL, we exchangeCodeForSession.
-// Every device already has a silent anonymous session (backend.js); logging in LINKS the provider to that same
-// user (supabase.auth.linkIdentity, needs "Manual linking" ON), so the user id stays the same. If that provider
-// account already belongs to another Moment Cut user, Supabase answers identity_already_exists and we offer to
-// switch to that account instead (plain signInWithOAuth).
+// Web, Google / Apple: Firebase signInWithPopup (linkWithPopup when this device has an anonymous user, so the uid stays).
+//   If the browser blocks the popup, the Worker's login broker below is used instead (full-page redirect).
+// Native app (all providers) and Kakao everywhere: the Worker's login broker (server/src/oauth.js):
+//   1. we make a random verifier and send only its SHA-256 (challenge) to  <API_BASE>/auth/start
+//   2. the provider page opens in @capacitor/browser (SFSafariViewController / Chrome Custom Tabs) — or the same tab on the web
+//   3. the Worker finishes the OAuth exchange and returns a one-time ticket to momentcut://auth/callback?ticket=…
+//      (the App plugin's 'appUrlOpen' hands it to us) — or to <app url>?mc_ticket=… on the web
+//   4. POST /v1/auth-redeem {ticket, verifier} → Google/Apple: an id token → signInWithCredential / linkWithCredential;
+//      Kakao (no Firebase provider): a Firebase custom token → signInWithCustomToken.
+// Why not signInWithPopup/Redirect in the app: the Capacitor WebView isn't a browser tab (popups and the authDomain
+// iframe don't work reliably there), and Google refuses OAuth inside embedded WebViews. The system browser sheet is allowed.
+// If the Google/Apple account already belongs to another Moment Cut user, we simply sign in to that account.
 //
 // API: MC.auth = { open(), user(), signedIn(), signIn(provider), signOut(), deleteAccount() }
 (() => {
@@ -15,7 +20,8 @@
   const MC = window.MC;
   if (!MC || !MC.backend || !MC.backend.configured) return;
   const B = MC.backend;
-  const sb = B.client;
+  const auth = B.client;
+  const F = B.firebase;
   const CFG = window.MC_BACKEND || {};
   const C = window.Capacitor;
   const native = B.native;
@@ -37,6 +43,7 @@
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
   const webRedirect = () => CFG.WEB_REDIRECT || (typeof MC.appBase === 'function' ? MC.appBase() : location.origin + location.pathname);
+  const b64url = (bytes) => btoa(String.fromCharCode.apply(null, Array.from(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
   const PROVIDERS = {
     apple: { label: 'Apple', button: 'Apple로 로그인' },
@@ -53,20 +60,11 @@
 
   /* ---------- user helpers ---------- */
   const isReal = (u) => !!(u && !u.is_anonymous);
-  function providerOf(u) {
-    if (!u) return null;
-    const ids = (u.identities || []).map((i) => i.provider).filter((p) => PROVIDERS[p]);
-    if (ids.length) return ids[ids.length - 1];
-    const ps = ((u.app_metadata && u.app_metadata.providers) || []).filter((p) => PROVIDERS[p]);
-    if (ps.length) return ps[ps.length - 1];
-    const p = u.app_metadata && u.app_metadata.provider;
-    return PROVIDERS[p] ? p : null;
-  }
+  const providerOf = (u) => (u && PROVIDERS[u.provider] ? u.provider : null);
   function nameOf(u) {
-    const m = (u && u.user_metadata) || {};
-    const n = m.full_name || m.name || m.nickname || m.preferred_username || m.user_name || '';
+    const n = u && u.name;
     if (n) return String(n).trim().slice(0, 40);
-    const email = u && (u.email || m.email);
+    const email = u && u.email;
     if (email && !/privaterelay\.appleid\.com$/i.test(email)) return String(email).split('@')[0].slice(0, 40);
     return '내 계정';
   }
@@ -78,142 +76,163 @@
     return list;
   }
 
-  /* ---------- sign in / out ---------- */
-  let busy = false;
-  function errText(e) {
-    const code = (e && (e.code || (e.details && e.details.code))) || '';
-    const msg = String((e && (e.message || e.description)) || '');
-    if (/manual_linking_disabled|Manual linking is disabled/i.test(code + msg)) return 'manual_linking_disabled';
-    if (/identity_already_exists|already linked/i.test(code + msg)) return 'identity_already_exists';
-    if (/provider.*(not enabled|disabled)|Unsupported provider/i.test(msg)) return 'provider_disabled';
-    if (/access_denied|cancel/i.test(code + msg)) return 'cancelled';
-    return code || 'unknown';
+  /* ---------- errors ---------- */
+  function errKind(e) {
+    const c = String((e && e.code) || '');
+    if (/popup-closed-by-user|cancelled-popup-request|user-cancelled|^cancelled$/.test(c)) return 'cancelled';
+    if (/popup-blocked|operation-not-supported-in-this-environment|web-storage-unsupported/.test(c)) return 'popup_blocked';
+    if (/credential-already-in-use|account-exists-with-different-credential|email-already-in-use/.test(c)) return 'in_use';
+    if (/operation-not-allowed|provider_disabled|invalid-oauth-client-id|unauthorized-domain/.test(c)) return 'provider_disabled';
+    if (/too-many-requests|rate_limited/.test(c)) return 'rate_limited';
+    return c || 'unknown';
   }
   function koError(kind) {
     return kind === 'provider_disabled' ? '이 로그인 방법은 아직 준비 중이에요.'
       : kind === 'cancelled' ? '로그인을 취소했어요.'
       : kind === 'rate_limited' ? '요청이 너무 많아요. 잠시 뒤 다시 해 주세요.'
+      : kind === 'in_use' ? '같은 이메일로 다른 방법으로 가입한 계정이 있어요. 처음 가입한 방법으로 로그인해 주세요.'
       : '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
   }
 
-  async function startOAuth(provider, mode) {
-    const opts = {
-      redirectTo: native ? REDIRECT_NATIVE : webRedirect(),
-      skipBrowserRedirect: native,
-      queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined
-    };
-    const r = mode === 'link'
-      ? await sb.auth.linkIdentity({ provider, options: opts })
-      : await sb.auth.signInWithOAuth({ provider, options: opts });
-    if (r.error) throw r.error;
-    lsSet(LS_PENDING, JSON.stringify({ provider, mode, at: Date.now() }));
-    if (native) {
-      if (!Browser) throw new Error('Browser plugin missing');
-      await Browser.open({ url: r.data.url, presentationStyle: 'popover' });
+  /* ---------- Firebase credentials ---------- */
+  function popupProvider(p) {
+    if (p === 'google') { const g = new F.GoogleAuthProvider(); g.setCustomParameters({ prompt: 'select_account' }); return g; }
+    const a = new F.OAuthProvider('apple.com'); a.addScope('email'); a.addScope('name'); a.setCustomParameters({ locale: 'ko_KR' }); return a;
+  }
+  const credentialFromError = (p, e) => { try { return p === 'google' ? F.GoogleAuthProvider.credentialFromError(e) : F.OAuthProvider.credentialFromError(e); } catch (x) { return null; } };
+
+  // Link to the anonymous user when there is one (uid stays), else sign in. Already someone else's → sign in to that account.
+  async function useCredential(p, cred) {
+    const cur = auth.currentUser;
+    if (cur && cur.isAnonymous) {
+      try { return await F.linkWithCredential(cur, cred); }
+      catch (e) {
+        if (errKind(e) !== 'in_use' || !/credential-already-in-use/.test(String(e.code))) throw e;
+        return F.signInWithCredential(auth, credentialFromError(p, e) || cred);
+      }
     }
-    // Web: supabase-js has already navigated away to the provider.
+    return F.signInWithCredential(auth, cred);
   }
 
+  /* ---------- sign in ---------- */
+  let busy = false;
   async function signIn(provider) {
     if (!PROVIDERS[provider] || busy) return;
     busy = true; setSheetBusy(true, provider);
+    let leaving = false;
     try {
-      let s = null;
-      try { s = await B.session(); } catch (e) { s = null; }   // anonymous session to link to (best effort)
-      const mode = s && s.user && s.user.is_anonymous ? 'link' : 'signin';
-      try { await startOAuth(provider, mode); }
-      catch (e) {
-        // Manual linking off (or the anonymous session is gone): fall back to a normal sign-in.
-        if (mode === 'link') { console.warn('[auth] link failed, signing in instead:', errText(e)); await startOAuth(provider, 'signin'); }
-        else throw e;
+      if (!native && provider !== 'kakao') {
+        // Must run synchronously inside the click, or Safari blocks the popup: no awaits before this call.
+        const prov = popupProvider(provider);
+        const cur = auth.currentUser;
+        try {
+          if (cur && cur.isAnonymous) {
+            try { await F.linkWithPopup(cur, prov, F.browserPopupRedirectResolver); }
+            catch (e) {
+              if (!/credential-already-in-use/.test(String(e && e.code))) throw e;
+              const cred = credentialFromError(provider, e);
+              if (!cred) throw e;
+              await F.signInWithCredential(auth, cred);
+            }
+          } else await F.signInWithPopup(auth, prov, F.browserPopupRedirectResolver);
+          await afterSignIn({});
+          return;
+        } catch (e) {
+          if (errKind(e) !== 'popup_blocked') throw e;
+          console.warn('[auth] popup blocked, using redirect login');
+        }
       }
-      if (!native) return;          // page is navigating away
+      await startBroker(provider);
+      leaving = !native;
     } catch (e) {
       console.warn('[auth] sign-in', e);
-      setSheetMsg(koError(errText(e)));
+      setSheetMsg(koError(errKind(e)));
     } finally {
       busy = false;
-      if (native) setSheetBusy(false);
+      if (!leaving) setSheetBusy(false);
     }
   }
 
-  // Native deep link: momentcut://auth/callback?code=… (or ?error=…)
+  async function startBroker(provider) {
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+    lsSet(LS_PENDING, JSON.stringify({ provider, verifier, at: Date.now() }));
+    const q = new URLSearchParams({ provider, return: native ? 'native' : 'web', challenge });
+    if (!native) q.set('web', webRedirect());
+    const url = B.apiBase + '/auth/start?' + q.toString();
+    if (native) {
+      if (!Browser) throw new Error('Browser plugin missing');
+      await Browser.open({ url, presentationStyle: 'popover' });
+    } else location.assign(url);
+  }
+
+  function readPending() {
+    const p = (() => { try { return JSON.parse(lsGet(LS_PENDING) || 'null'); } catch (e) { return null; } })();
+    lsSet(LS_PENDING, null);
+    return p && p.verifier && Date.now() - p.at < 15 * 60 * 1000 ? p : null;
+  }
+
   const handled = new Set();
+  async function redeem(ticket) {
+    if (!ticket || handled.has(ticket)) return;
+    handled.add(ticket);
+    const pending = readPending();
+    if (!pending) { openSheet(); setSheetMsg(koError('unknown')); return; }
+    openSheet(); setSheetBusy(true, pending.provider);
+    try {
+      const r = await B.invoke('auth-redeem', { ticket, verifier: pending.verifier });
+      if (r.provider === 'google') await useCredential('google', F.GoogleAuthProvider.credential(r.idToken));
+      else if (r.provider === 'apple') await useCredential('apple', new F.OAuthProvider('apple.com').credential({ idToken: r.idToken, rawNonce: r.rawNonce }));
+      else if (r.provider === 'kakao') await F.signInWithCustomToken(auth, r.customToken);
+      else throw new Error('unknown provider');
+      await afterSignIn(r);
+    } catch (e) {
+      console.warn('[auth] redeem', e);
+      setSheetMsg(koError(errKind(e)));
+    } finally { setSheetBusy(false); }
+  }
+
+  // Native deep link: momentcut://auth/callback?ticket=… (or ?error=…)
   async function handleCallback(url) {
     if (!url || String(url).toLowerCase().indexOf(REDIRECT_NATIVE.toLowerCase()) !== 0) return false;
     try { if (Browser) await Browser.close(); } catch (e) { /* already closed (Android) */ }
     let params;
-    try {
-      const u = new URL(url);
-      params = new URLSearchParams(u.search);
-      new URLSearchParams(String(u.hash || '').replace(/^#/, '')).forEach((v, k) => { if (!params.has(k)) params.set(k, v); });
-    } catch (e) { return true; }
-    const errCode = params.get('error_code') || params.get('error');
-    if (errCode) { onAuthError({ code: errCode, description: params.get('error_description') }); return true; }
-    const code = params.get('code');
-    if (!code || handled.has(code)) return true;
-    handled.add(code);
-    setSheetBusy(true);
-    try {
-      const { error } = await sb.auth.exchangeCodeForSession(code);
-      if (error) throw error;
-      await afterSignIn();
-    } catch (e) {
-      console.warn('[auth] code exchange', e);
-      const k = errText(e);
-      if (k === 'identity_already_exists') onAuthError({ code: k });
-      else { openSheet(); setSheetMsg(koError(k)); }
-    } finally { setSheetBusy(false); }
+    try { params = new URL(url).searchParams; } catch (e) { return true; }
+    const err = params.get('error');
+    if (err) { lsSet(LS_PENDING, null); openSheet(); setSheetMsg(koError(err === 'cancelled' ? 'cancelled' : err)); busy = false; setSheetBusy(false); return true; }
+    const ticket = params.get('ticket');
+    if (ticket && /^[A-Za-z0-9_-]{43}$/.test(ticket)) await redeem(ticket);
     return true;
   }
 
-  async function afterSignIn() {
-    const pending = (() => { try { return JSON.parse(lsGet(LS_PENDING) || 'null'); } catch (e) { return null; } })();
-    lsSet(LS_PENDING, null);
-    // After linkIdentity the JWT still says is_anonymous:true until refreshed (Supabase docs, "Convert an anonymous user").
-    if (pending && pending.mode === 'link') { try { await sb.auth.refreshSession(); } catch (e) { /* ignore */ } }
-    const { data } = await sb.auth.getUser();
-    const u = data && data.user;
-    closeSheet();
-    if (isReal(u)) toast(nameOf(u) + '님, 로그인했어요');
-    render(u);
-  }
-
-  // identity_already_exists: that Apple/Google/Kakao account already has its own Moment Cut user.
-  function onAuthError(err) {
-    const pending = (() => { try { return JSON.parse(lsGet(LS_PENDING) || 'null'); } catch (e) { return null; } })();
-    lsSet(LS_PENDING, null);
-    const k = errText(err);
-    if (k === 'identity_already_exists' && pending && PROVIDERS[pending.provider]) {
-      openSheet('switch', pending.provider);
-      return;
+  async function afterSignIn(r) {
+    const u = auth.currentUser;
+    // Names the provider gave us that Firebase doesn't store by itself (Kakao nickname; Apple sends the name once).
+    if (u && r && (r.displayName || r.photoURL)) {
+      const upd = {};
+      if (r.displayName && !u.displayName) upd.displayName = r.displayName;
+      if (r.photoURL && !u.photoURL) upd.photoURL = r.photoURL;
+      if (Object.keys(upd).length) { try { await F.updateProfile(u, upd); } catch (e) { console.warn('[auth] profile', e && e.code); } }
     }
-    openSheet();
-    setSheetMsg(koError(k));
-  }
-  async function switchAccount(provider) {
-    if (busy) return;
-    busy = true; setSheetBusy(true, provider);
-    try {
-      await sb.auth.signOut({ scope: 'local' });         // drop the anonymous session on this device only
-      await startOAuth(provider, 'signin');
-    } catch (e) { console.warn('[auth] switch', e); setSheetMsg(koError(errText(e))); }
-    finally { busy = false; if (native) setSheetBusy(false); }
+    const m = await B.refreshUser();
+    closeSheet();
+    if (isReal(m)) toast(nameOf(m) + '님, 로그인했어요');
+    render(m);
   }
 
   async function signOut() {
-    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { console.warn('[auth] sign-out', e); }
+    try { await F.signOut(auth); } catch (e) { console.warn('[auth] sign-out', e); }
     closeSheet();
     toast('로그아웃했어요');
     render(null);
   }
 
-  // App Store guideline 5.1.1(v): in-app account deletion. Server deletes the auth user and every row of theirs.
+  // App Store guideline 5.1.1(v): in-app account deletion. The Worker deletes the Firebase user and every row of theirs.
   async function deleteAccount() {
     setSheetBusy(true);
     try {
       await B.invoke('delete-account', { confirm: 'DELETE' });
-      try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* user is gone server-side */ }
+      try { await F.signOut(auth); } catch (e) { /* user is gone server-side */ }
       lsSet(LS_PENDING, null);
       try { document.dispatchEvent(new CustomEvent('mc:account-deleted')); } catch (e) { /* ignore */ }
       closeSheet();
@@ -268,7 +287,6 @@
   .mca-warn ul{margin:6px 0 0;padding-left:18px}
   .mca-del{background:#c8202f!important;border-color:#c8202f!important;color:#fff!important}
   `;
-
   let chip = null, sheet = null, card = null, view = 'login', lastFocus = null;
   function injectCSS() { const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); }
 
@@ -291,7 +309,7 @@
       chip.innerHTML = `<span class="mca-av">${ICON.user}</span><span class="mca-nm">로그인</span>`;
       chip.title = '로그인'; chip.setAttribute('aria-label', '로그인');
     }
-    if (sheet && !sheet.hidden && view !== 'switch' && view !== 'delete') draw();
+    if (sheet && !sheet.hidden && view !== 'delete' && !busy) draw();
   }
 
   function build() {
@@ -309,19 +327,11 @@
     sheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeSheet(); } });
   }
 
-  let switchProvider = null;
   function draw() {
     const u = B.user();
     const legal = `<p class="mca-legal">로그인하면 <button data-a="terms">이용약관</button>과 <button data-a="privacy">개인정보처리방침</button>이 적용돼요.</p>`;
     const close = '<button class="mca-x" data-a="close" aria-label="닫기">×</button>';
-    if (view === 'switch') {
-      const P = PROVIDERS[switchProvider];
-      card.innerHTML = `${close}<h2 id="mcaTitle">이미 가입된 계정이에요</h2>
-        <p class="mca-lead">이 ${esc(P.label)} 계정은 이미 Moment Cut 계정이 있어요.<br>그 계정으로 로그인할까요?</p>
-        <div class="mca-btns"><button class="mca-btn p-${esc(switchProvider)}" data-a="switch" data-p="${esc(switchProvider)}">${ICON[switchProvider]}${esc(P.button)}</button></div>
-        <p class="mca-msg" aria-live="polite"></p>
-        <div class="mca-row" style="margin-top:6px"><button class="mca-link" data-a="back">다른 방법으로 로그인</button></div>`;
-    } else if (view === 'delete') {
+    if (view === 'delete') {
       const store = platform === 'android' ? 'Google Play' : platform === 'ios' ? 'App Store' : '앱스토어·Google Play';
       card.innerHTML = `${close}<h2 id="mcaTitle">계정을 삭제할까요?</h2>
         <div class="mca-warn">삭제하면 되돌릴 수 없어요.
@@ -348,12 +358,9 @@
     }
   }
 
-  function openSheet(v, provider) {
+  function openSheet() {
     build();
-    if (v === 'switch') { view = 'switch'; switchProvider = provider; }
-    else view = isReal(B.user()) ? 'me' : 'login';
-    draw();
-    if (sheet.hidden) lastFocus = document.activeElement;
+    if (sheet.hidden) { view = isReal(B.user()) ? 'me' : 'login'; draw(); lastFocus = document.activeElement; }
     sheet.hidden = false;
     setTimeout(() => { const f = card.querySelector('.mca-btn,.secondary,.mca-x'); try { f && f.focus(); } catch (e) { /* ignore */ } }, 30);
   }
@@ -382,7 +389,6 @@
     const a = b.dataset.a;
     if (a === 'close') return closeSheet();
     if (a === 'signin') return signIn(b.dataset.p);
-    if (a === 'switch') return switchAccount(b.dataset.p);
     if (a === 'back') { view = isReal(B.user()) ? 'me' : 'login'; return draw(); }
     if (a === 'signout') return signOut();
     if (a === 'delete') { view = 'delete'; return draw(); }
@@ -407,22 +413,9 @@
   MC.onReady(() => {
     injectCSS();
     render();
-    // Web: a failed redirect left an error in the URL (read by backend.js before supabase-js cleared it).
-    if (B.urlError) setTimeout(() => onAuthError(B.urlError), 0);
-    // Web: returning from a successful redirect — supabase-js exchanged ?code= already; finish up (refresh after linking).
-    else if (!native && lsGet(LS_PENDING)) {
-      const pending = (() => { try { return JSON.parse(lsGet(LS_PENDING)); } catch (e) { return null; } })();
-      if (!pending || Date.now() - pending.at > 15 * 60 * 1000) lsSet(LS_PENDING, null);
-      else {
-        let tries = 0;
-        const wait = () => sb.auth.getSession().then(({ data }) => {
-          const u = data && data.session && data.session.user;
-          if (u && (isReal(u) || pending.mode === 'link')) return afterSignIn();
-          if (++tries < 10) setTimeout(wait, 500); else lsSet(LS_PENDING, null);
-        }).catch(() => {});
-        wait();
-      }
-    }
+    // Web: back from the Worker's login broker (Kakao, or Google/Apple when the popup was blocked).
+    if (B.urlTicket) setTimeout(() => redeem(B.urlTicket), 0);
+    else if (B.urlError) setTimeout(() => { lsSet(LS_PENDING, null); openSheet(); setSheetMsg(koError(B.urlError.code)); }, 0);
   });
 
   MC.auth = {
@@ -430,6 +423,6 @@
     user: () => B.user(),
     signedIn: () => isReal(B.user()),
     signIn, signOut, deleteAccount,
-    _handleCallback: handleCallback, _providerOf: providerOf, _nameOf: nameOf
+    _handleCallback: handleCallback, _providerOf: providerOf, _nameOf: nameOf, _redeem: redeem
   };
 })();

@@ -1,13 +1,14 @@
-// Moment Cut backend client: Supabase session, Edge Function calls, server-issued TURN credentials and rooms.
-// Loads after the core script, lib/supabase.js and js/backend-config.js; before js/auth.js and the feature modules.
+// Moment Cut backend client: Firebase Auth session, Worker calls, server-issued TURN credentials and rooms.
+// Loads after the core script, lib/firebase.js (window.MCFirebase) and js/backend-config.js; before js/auth.js and
+// the feature modules. Server: server/ (Cloudflare Worker), setup: firebase/README.md.
 //
 // Public API (all safe to call when the backend is NOT configured):
-//   MC.backend.configured            → boolean (Supabase URL + key set and supabase-js loaded)
-//   MC.backend.session()             → Promise<Session>  (signs in anonymously if there is no session yet)
-//   MC.backend.user()                → current user or null (sync, from the last auth event)
+//   MC.backend.configured            → boolean (Firebase config + API_BASE set and lib/firebase.js loaded)
+//   MC.backend.session()             → Promise<{access_token, user}>  (signs in anonymously if there is no user yet)
+//   MC.backend.user()                → current user or null (sync): {id, is_anonymous, provider, name, email, photo}
 //   MC.backend.onUser(fn)            → fn(user|null, event) now and on every auth change; returns unsubscribe
 //   MC.backend.invoke(name, body)    → Promise<json>, throws MC.backend.BackendError {code, status, retryAfter}
-//   MC.getIceServers({force})        → Promise<RTCIceServer[]>  (Cloudflare TURN via Edge Function, cached ~1 h)
+//   MC.getIceServers({force})        → Promise<RTCIceServer[]>  (Cloudflare TURN via the Worker, cached ~1 h)
 //   MC.rooms.available()             → boolean
 //   MC.rooms.create(kind)            → Promise<Room>  kind 'duo' | 'gallery'; Room {id, code, peerId, kind, expiresAt, renew(), close()}
 //   MC.rooms.join(code, kind)        → Promise<{peerId, kind, expiresAt}>
@@ -18,12 +19,16 @@
   const MC = window.MC;
   if (!MC) return;
   const CFG = window.MC_BACKEND || {};
+  const FB = CFG.FIREBASE || {};
+  const F = window.MCFirebase;
   const isSet = (v) => typeof v === 'string' && v.length > 0 && v !== 'REPLACE_ME';
   const Cap = window.Capacitor;
   const native = (() => { try { return !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform()); } catch (e) { return false; } })();
   const dbg = (...a) => { if (CFG.DEBUG) console.log('[backend]', ...a); };
   const now = () => Date.now();
   const KINDS = ['duo', 'gallery'];
+  // Calls the Worker also accepts without a session (event guests whose anonymous sign-up Firebase refused).
+  const GUEST_OK = new Set(['turn-credentials', 'room-join', 'auth-redeem']);
 
   class BackendError extends Error {
     constructor(code, message, status, extra) {
@@ -35,94 +40,120 @@
     }
   }
 
-  /* ---------- OAuth error left in the URL by a failed redirect (read before supabase-js sees it) ---------- */
-  function readUrlError() {
-    if (native) return null;
+  /* ---------- login results left in the URL by the Worker (web Kakao login): read once, then strip ---------- */
+  function readUrlAuth() {
+    if (native) return { error: null, ticket: null };
     try {
       const q = new URLSearchParams(location.search);
-      const h = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
-      const get = (k) => q.get(k) || h.get(k);
-      const code = get('error_code'), err = get('error'), desc = get('error_description');
-      if (!code && !err && !desc) return null;
-      // Strip the auth error params so they don't stick around (core routes ignore them anyway).
-      ['error', 'error_code', 'error_description', 'sb_flow_id'].forEach((k) => { q.delete(k); h.delete(k); });
-      const qs = q.toString(), hs = h.toString();
-      try { history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + (hs ? '#' + hs : '')); } catch (e) { /* ignore */ }
-      return { code: code || err || 'unknown', error: err, description: desc };
-    } catch (e) { return null; }
+      const err = q.get('mc_auth_error'), ticket = q.get('mc_ticket');
+      if (!err && !ticket) return { error: null, ticket: null };
+      q.delete('mc_auth_error'); q.delete('mc_ticket');
+      const qs = q.toString();
+      try { history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } catch (e) { /* ignore */ }
+      return { error: err ? { code: err } : null, ticket: ticket && /^[A-Za-z0-9_-]{43}$/.test(ticket) ? ticket : null };
+    } catch (e) { return { error: null, ticket: null }; }
   }
-  const urlError = readUrlError();
+  const urlAuth = readUrlAuth();
 
-  /* ---------- client ---------- */
-  let client = null, reason = '';
-  if (!isSet(CFG.SUPABASE_URL) || !isSet(CFG.SUPABASE_PUBLISHABLE_KEY)) reason = 'js/backend-config.js has no SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY';
-  else if (!window.supabase || typeof window.supabase.createClient !== 'function') reason = 'lib/supabase.js did not load';
+  /* ---------- Firebase ---------- */
+  let app = null, auth = null, reason = '';
+  if (!isSet(FB.apiKey) || !isSet(FB.projectId) || !isSet(FB.authDomain)) reason = 'js/backend-config.js has no FIREBASE config';
+  else if (!isSet(CFG.API_BASE)) reason = 'js/backend-config.js has no API_BASE';
+  else if (!F || typeof F.initializeApp !== 'function') reason = 'lib/firebase.js did not load';
   else {
     try {
-      client = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_PUBLISHABLE_KEY, {
-        auth: {
-          flowType: 'pkce',                 // OAuth returns ?code=… which is exchanged with the stored verifier
-          persistSession: true,
-          autoRefreshToken: true,
-          detectSessionInUrl: !native,      // web: supabase-js exchanges ?code= on load; native: js/auth.js does it from the deep link
-          storageKey: 'mc-auth'
-        }
-      });
-    } catch (e) { reason = 'createClient failed: ' + (e && e.message); client = null; }
+      app = F.initializeApp({ apiKey: FB.apiKey, authDomain: FB.authDomain, projectId: FB.projectId, appId: isSet(FB.appId) ? FB.appId : undefined }, 'moment-cut');
+      // initializeAuth (not getAuth) without a popup/redirect resolver: nothing is loaded from authDomain at start-up,
+      // and the native WebView never touches the popup iframe. js/auth.js passes the resolver to signInWithPopup on the web.
+      auth = F.initializeAuth(app, { persistence: [F.indexedDBLocalPersistence, F.browserLocalPersistence] });
+      try { auth.languageCode = 'ko'; } catch (e) { /* ignore */ }
+    } catch (e) { reason = 'Firebase init failed: ' + (e && e.message); app = null; auth = null; }
   }
-  const configured = !!client;
-  const base = configured ? String(CFG.SUPABASE_URL).replace(/\/+$/, '') : '';
+  const configured = !!auth;
+  const base = configured ? String(CFG.API_BASE).replace(/\/+$/, '') : '';
   if (!configured) console.info('[backend] not configured (' + reason + '). Running without login and server rooms; TURN uses ' + (CFG.METERED_FALLBACK ? 'the temporary Metered fallback.' : 'STUN only.'));
 
   let fetchImpl = null;                       // test hook
   const doFetch = (...a) => (fetchImpl || window.fetch).apply(window, a);
 
-  /* ---------- session + user ---------- */
-  let currentUser = null;
+  /* ---------- user ---------- */
+  const PROV = { 'google.com': 'google', 'apple.com': 'apple' };
+  let currentUser = null, currentKey = '';
   const userCbs = new Set();
+  const claimCache = new Map();               // uid → mc_provider claim (custom-token users)
+  const keyOf = (m) => (m ? [m.id, m.is_anonymous, m.provider, m.name, m.photo].join('|') : '');
+  async function mapUser(u) {
+    if (!u) return null;
+    let provider = null;
+    const pd = (u.providerData || []).map((p) => PROV[p && p.providerId]).filter(Boolean);
+    if (pd.length) provider = pd[pd.length - 1];
+    else if (!u.isAnonymous) {
+      if (!claimCache.has(u.uid)) {
+        try { const r = await F.getIdTokenResult(u); claimCache.set(u.uid, (r && r.claims && r.claims.mc_provider) || null); } catch (e) { /* offline */ }
+      }
+      provider = claimCache.get(u.uid) || null;
+    }
+    return { id: u.uid, is_anonymous: !!u.isAnonymous, provider, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '', _fb: u };
+  }
   function emitUser(user, event) {
-    currentUser = user || null;
+    const key = keyOf(user);
+    if (key === currentKey && event !== 'REFRESH') return;
+    currentKey = key;
+    currentUser = user;
     userCbs.forEach((fn) => { try { fn(currentUser, event); } catch (e) { console.warn('[backend] onUser', e); } });
   }
-  if (client) {
-    // Never await supabase calls inside this callback (supabase-js warns about deadlocks): hand off with setTimeout.
-    client.auth.onAuthStateChange((event, session) => { setTimeout(() => emitUser(session && session.user, event), 0); });
+  let ready = Promise.resolve();
+  if (auth) {
+    ready = (auth.authStateReady ? auth.authStateReady() : Promise.resolve())
+      .then(async () => { currentUser = await mapUser(auth.currentUser); currentKey = keyOf(currentUser); })
+      .catch(() => {});
+    // onIdTokenChanged also fires on linkWithCredential / updateProfile (onAuthStateChanged doesn't).
+    F.onIdTokenChanged(auth, (u) => { mapUser(u).then((m) => emitUser(m, u ? 'SIGNED_IN' : 'SIGNED_OUT')); });
+  }
+  async function refreshUser() {
+    if (!auth) return null;
+    const m = await mapUser(auth.currentUser);
+    emitUser(m, 'REFRESH');
+    return m;
+  }
+
+  function authCode(e) {
+    const c = String((e && e.code) || '');
+    if (/too-many-requests|quota-exceeded/.test(c)) return 'rate_limited';
+    if (/network-request-failed|timeout/.test(c)) return 'network';
+    return 'auth';
   }
 
   let anonP = null;
   async function session(opts) {
+    if (!auth) throw new BackendError('not_configured', 'backend not configured');
     const allowAnon = !(opts && opts.anonymous === false) && CFG.ANONYMOUS_SIGNIN !== false;
-    if (!client) throw new BackendError('not_configured', 'backend not configured');
-    const { data, error } = await client.auth.getSession();
-    if (error) dbg('getSession', error);
-    if (data && data.session) return data.session;
-    if (!allowAnon) return null;
-    if (!anonP) {
-      anonP = (async () => {
-        const r = await client.auth.signInAnonymously();
-        if (r.error) {
-          const st = r.error.status || 0;
-          throw new BackendError(st === 429 ? 'rate_limited' : 'auth', r.error.message, st);
-        }
-        dbg('anonymous session', r.data.user && r.data.user.id);
-        return r.data.session;
-      })().finally(() => { anonP = null; });
+    await ready;
+    let u = auth.currentUser;
+    if (!u) {
+      if (!allowAnon) return null;
+      if (!anonP) {
+        anonP = F.signInAnonymously(auth).then((r) => { dbg('anonymous session', r.user && r.user.uid); return r.user; })
+          .catch((e) => { throw new BackendError(authCode(e), e && e.message, 0, { firebaseCode: e && e.code }); })
+          .finally(() => { anonP = null; });
+      }
+      u = await anonP;
     }
-    return anonP;
+    let token;
+    try { token = await F.getIdToken(u, !!(opts && opts.forceRefresh)); }
+    catch (e) { throw new BackendError(authCode(e), e && e.message, 0, { firebaseCode: e && e.code }); }
+    return { access_token: token, user: (currentUser && currentUser.id === u.uid) ? currentUser : await mapUser(u) };
   }
 
-  /* ---------- Edge Function calls ---------- */
+  /* ---------- Worker calls ---------- */
   async function callOnce(name, body, accessToken) {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const t = ctl ? setTimeout(() => ctl.abort(), CFG.TIMEOUT_MS || 12000) : 0;
     let res;
+    const headers = { 'Content-Type': 'application/json' };
+    if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
     try {
-      res = await doFetch(base + '/functions/v1/' + encodeURIComponent(name), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + accessToken },
-        body: JSON.stringify(body || {}),
-        signal: ctl ? ctl.signal : undefined
-      });
+      res = await doFetch(base + '/v1/' + encodeURIComponent(name), { method: 'POST', headers, body: JSON.stringify(body || {}), signal: ctl ? ctl.signal : undefined });
     } catch (e) {
       throw new BackendError(e && e.name === 'AbortError' ? 'timeout' : 'network', String(e && e.message || e));
     } finally { if (t) clearTimeout(t); }
@@ -135,20 +166,27 @@
   }
 
   async function invoke(name, body) {
-    if (!client) throw new BackendError('not_configured', 'backend not configured');
-    let s = await session();
+    if (!auth) throw new BackendError('not_configured', 'backend not configured');
+    let token = null;
+    try { token = (await session()).access_token; }
+    catch (e) {
+      if (!GUEST_OK.has(name) || e.code === 'not_configured') throw e;
+      dbg('no session (' + e.code + '), calling ' + name + ' as a guest');
+    }
     try {
-      return await callOnce(name, body, s.access_token);
+      return await callOnce(name, body, token);
     } catch (e) {
-      if (!(e instanceof BackendError) || e.code !== 'auth') throw e;
-      // Expired or revoked token (e.g. user deleted on another device): refresh once, else start a fresh anonymous session.
-      dbg('auth error, refreshing session');
-      const r = await client.auth.refreshSession();
-      if (r.error || !r.data || !r.data.session) {
-        try { await client.auth.signOut({ scope: 'local' }); } catch (_) { /* ignore */ }
-        s = await session();
-      } else s = r.data.session;
-      return callOnce(name, body, s.access_token);
+      if (!(e instanceof BackendError) || e.code !== 'auth' || !token) throw e;
+      // Expired/revoked token (e.g. account deleted on another device): refresh once, else start a fresh anonymous session.
+      dbg('auth error, refreshing token');
+      let t2 = null;
+      try { t2 = (await session({ forceRefresh: true })).access_token; }
+      catch (err) {
+        try { await F.signOut(auth); } catch (_) { /* ignore */ }
+        claimCache.clear();
+        try { t2 = (await session()).access_token; } catch (err2) { if (!GUEST_OK.has(name)) throw err2; }
+      }
+      return callOnce(name, body, t2);
     }
   }
 
@@ -268,14 +306,14 @@
   };
 
   MC.backend = {
-    configured, reason, native, client, urlError, BackendError,
-    session, invoke,
+    configured, reason, native, app, client: auth, firebase: F, apiBase: base, BackendError,
+    urlError: urlAuth.error, urlTicket: urlAuth.ticket,
+    session, invoke, refreshUser,
     user: () => currentUser,
     onUser(fn) {
       if (typeof fn !== 'function') return () => {};
       userCbs.add(fn);
-      if (client) client.auth.getSession().then(({ data }) => { const u = data && data.session && data.session.user; if (u && !currentUser) currentUser = u; if (userCbs.has(fn)) { try { fn(u || null, 'INITIAL'); } catch (e) { console.warn(e); } } }).catch(() => {});
-      else setTimeout(() => { try { fn(null, 'INITIAL'); } catch (e) { console.warn(e); } }, 0);
+      ready.then(() => { if (userCbs.has(fn)) { try { fn(currentUser, 'INITIAL'); } catch (e) { console.warn(e); } } });
       return () => userCbs.delete(fn);
     },
     _setFetch(f) { fetchImpl = f; },
