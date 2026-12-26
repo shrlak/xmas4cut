@@ -2503,8 +2503,7 @@ function init(){
   $('#againBtn').onclick=()=>{if(confirmLeave())goHome()};
   // The top-left logo does the same as the 🏠 홈으로 button: back to the home (edition picker).
   $('#home').onclick=()=>$('#edBtn').click();
-  $('#home').setAttribute('role','button');$('#home').tabIndex=0;
-  $('#home').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#edBtn').click()}});
+  {const H=$('#home');if(H&&H.setAttribute){H.setAttribute('role','button');H.tabIndex=0;H.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#edBtn').click()}})}}
   // editor inputs
   bindSeg('#layoutSeg',v=>{state.cfg.layout=v;buildTiles();render()});
   bindSeg('#filterSeg',v=>{state.cfg.filter=v;markAll();render()});
