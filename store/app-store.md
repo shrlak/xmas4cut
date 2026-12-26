@@ -3,7 +3,7 @@
 작성일: 2026-12-26 · 기준 문서는 각 항목 옆 **Source**에 적었어요. 글자 수는 `/tmp` 검사 스크립트로 셌어요(공백·줄바꿈 포함). `[미확인]` 표시는 공식 문서로 확인하지 못한 부분이에요.
 
 > 기본 언어(Primary Language): **한국어**. 영어(U.S.)는 현지화로 추가.
-> 가격은 `{{PRICE_…}}` 자리표시자로 두었어요. 오너가 정해서 채워 주세요.
+> 가격 (2026-12-26 오너 결정): 베이직 이용권 ₩9,900 / $9.99 · 행사 이용권 ₩12,900 / $12.99 · 프로 이용권 ₩15,000 / $14.99 (모두 7일, 비갱신) · 내 프레임 1개 ₩4,900 / $4.99. App Store Connect에서 기준 국가 가격을 고르면 다른 나라 가격은 Apple이 맞춰요.
 
 ---
 
@@ -45,7 +45,7 @@ Holiday 4-cut photo strips
 | Song Myung | SIL OFL 1.1 | JIKJI | https://github.com/google/fonts/tree/main/ofl/songmyung |
 
   네이티브 앱에서는 글꼴을 번들에 넣는 걸 권장해요(오프라인 동작, Google로 요청이 가지 않음). 넣을 때 각 폴더의 `OFL.txt` / `LICENSE.txt`를 앱 안 '오픈소스 라이선스' 화면에 함께 넣으세요. qrcode-generator(MIT, © 2009 Kazuhiko Arase — lib/qrcode.js 헤더 확인), PeerJS(MIT `[minified 파일에 헤더 없음, npm 패키지에서 확인]`) 라이선스도 같은 화면에 넣으세요.
-- **License Agreement (EULA):** Apple 표준 EULA 사용 + 앱 설명 끝에 이용약관 링크(`terms.html`). 자동 갱신 구독이 있으므로 설명에 약관·개인정보 링크를 넣었어요. Apple 표준 EULA 주소: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/ `[주소는 직접 열어 확인 권장]`
+- **License Agreement (EULA):** Apple 표준 EULA 사용 + 앱 설명 끝에 이용약관 링크(`terms.html`). 자동 갱신 구독은 이제 팔지 않지만(7일 이용권은 비갱신), 설명에 약관·개인정보 링크는 그대로 둬요. Apple 표준 EULA 주소: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/ `[주소는 직접 열어 확인 권장]`
 
 ### URL
 | 항목 | 값 |
@@ -103,19 +103,21 @@ Moment Cut은 아이폰과 아이패드 카메라로 찍는 크리스마스·설
 ■ QR로 친구 폰에 바로 보내기
 화면의 QR을 친구 폰 카메라로 찍으면 사진과 영상이 바로 전송돼요. 개발자 서버에 저장하지 않고 기기끼리 직접 주고받아요. 와이파이든 LTE든 괜찮아요.
 
-■ Premium 기능
-· 멀리 있는 친구와 같이 찍기: 6자리 코드로 두 기기를 연결하면 두 카메라가 한 프레임에 합쳐져요
-· 손님 폰 갤러리: 손님이 자기 폰에서 완성한 사진을 QR로 호스트 기기에 모아요
-· 행사 모드: PIN으로 잠그는 키오스크 화면, 자동으로 처음 화면으로 돌아가기
-· 로고 프레임: 우리 가게·모임 로고를 프레임에 넣어요
+■ 7일 이용권
+· 베이직: 워터마크 없이, 모든 기본 프레임·스티커
+· 행사: 베이직 + 로고·행사 이름 프레임, 행사 모드(PIN으로 잠그는 키오스크 화면), 손님 폰 갤러리
+· 프로: 행사 + 멀리 있는 친구와 같이 찍기(6자리 코드로 두 카메라를 한 프레임에), 우리 앨범·공유 앨범
+· 내 프레임: 직접 만든 프레임은 하나씩 따로 사요. 기본 프레임은 무료예요.
 
 ■ 광고도, 회원가입도 없어요
 광고, 분석 도구, 추적이 없고 계정도 필요 없어요. 설정과 프레임은 기기 안에만 저장돼요.
 
 ■ 구매 안내
-· 7일 행사 패스({{PRICE_EVENT_PASS}}): 한 번 결제하면 구매 시점부터 7일 동안 Premium 기능을 쓸 수 있어요. 자동으로 갱신되지 않아요.
-· Premium 월간({{PRICE_MONTHLY}}) · 연간({{PRICE_YEARLY}}) 구독: 결제는 구매 확인 시 Apple 계정으로 청구돼요. 현재 기간이 끝나기 최소 24시간 전에 자동 갱신을 끄지 않으면 같은 기간·가격으로 자동 갱신돼요. 구독 관리와 해지는 설정 앱 > 내 이름 > 구독에서 할 수 있어요.
-· 구매 복원은 앱의 Premium 화면에서 '구매 복원'을 누르면 돼요.
+· 촬영·꾸미기·저장·QR 보내기는 무료예요. 무료 사진에는 작은 Moment Cut 표시가 들어가요.
+· 베이직(₩9,900) · 행사(₩12,900) · 프로(₩15,000) 이용권: 한 번 결제하면 구매 시점부터 7일 동안 쓸 수 있어요. 자동으로 갱신되거나 다시 결제되지 않아요. 결제는 구매 확인 시 Apple 계정으로 청구돼요.
+· 내 프레임(하나에 ₩4,900): 한 번 결제하면 그 프레임을 계속 쓰고 고칠 수 있어요.
+· 사용하지 않았다면 구매 후 7일 안에 전액 환불돼요(Apple에 환불 요청).
+· 구매 복원은 앱의 이용권 화면에서 '구매 복원'을 누르면 돼요.
 
 이용약관: https://shrlak.github.io/momentcut/terms.html
 개인정보 처리방침: https://shrlak.github.io/momentcut/privacy.html
@@ -144,19 +146,21 @@ A short video of the shoot is made on your device. The microphone is never used;
 ■ Send to a friend's phone by QR
 Scan the on-screen QR with another phone and the photo and video arrive straight away. They go device to device and are never stored on the developer's servers. Works on Wi-Fi or mobile data.
 
-■ Premium features
-· Shoot together from far away: link two devices with a 6-digit code and both cameras merge into one frame
-· Guest phone gallery: guests send photos they finished on their own phones to a host device by QR
-· Event mode: PIN-locked kiosk screen that resets itself between guests
-· Logo frame: put your shop's or group's logo into the frame
+■ 7-day passes
+· Basic: no watermark, every built-in frame and sticker
+· Event: Basic + logo and event-name frames, Event mode (PIN-locked kiosk screen), Guest phone gallery
+· Pro: Event + Shoot together from far away (two cameras in one frame with a 6-digit code), Our album and shared albums
+· Custom frames: frames you make yourself are bought one by one. Built-in frames are free.
 
 ■ No ads, no sign-up
 No ads, no analytics, no tracking and no account. Settings and frames stay on your device.
 
 ■ About purchases
-· 7-day Event Pass ({{PRICE_EVENT_PASS}}): a one-time purchase that unlocks Premium for 7 days from purchase. It does not renew.
-· Premium Monthly ({{PRICE_MONTHLY}}) and Yearly ({{PRICE_YEARLY}}) subscriptions: payment is charged to your Apple Account at confirmation of purchase. The subscription renews automatically for the same period and price unless auto-renew is turned off at least 24 hours before the end of the current period. Manage or cancel in Settings > your name > Subscriptions.
-· To restore purchases, tap "Restore Purchases" on the Premium screen.
+· Shooting, decorating, saving and sending by QR are free. Free photos carry a small Moment Cut mark.
+· Basic ($9.99), Event ($12.99) and Pro ($14.99) passes: a one-time purchase that works for 7 days from purchase. Passes never renew and are never charged again. Payment is charged to your Apple Account at confirmation of purchase.
+· Custom frame ($4.99 each): a one-time purchase; keep using and editing that frame.
+· If you have not used it, you get a full refund within 7 days of purchase (request it from Apple).
+· To restore purchases, tap "Restore Purchases" on the pass screen.
 
 Terms of Use: https://shrlak.github.io/momentcut/terms.html
 Privacy Policy: https://shrlak.github.io/momentcut/privacy.html
@@ -258,64 +262,75 @@ Moment Cut의 암호화는 HTTPS(TLS)와 WebKit/OS에 들어 있는 WebRTC(DTLS-
 
 **Source:** Apple, *In-App Purchase information* — Reference Name ≤64, Product ID ≤100 (영문·숫자·하이픈·마침표·밑줄, 저장 후 변경 불가·재사용 불가), Display Name 2–30자, Description ≤45자, Review Notes ≤4000자, App Review Screenshot 필수(심사 전용). https://developer.apple.com/help/app-store-connect/reference/in-app-purchases-and-subscriptions/in-app-purchase-information/
 
-| Product ID | 유형 | Reference Name | 기간 | 가격 |
+| Product ID | 유형 | Reference Name | 기간 | 가격 (KRW / USD) |
 |---|---|---|---|---|
-| `event_pass_7d` | **Non-Renewing Subscription** | Event Pass 7 days | 7일 | {{PRICE_EVENT_PASS}} |
-| `pro_monthly` | Auto-Renewable Subscription (그룹 `Premium`, 레벨 2) | Premium Monthly | 1개월 | {{PRICE_MONTHLY}} |
-| `pro_yearly` | Auto-Renewable Subscription (그룹 `Premium`, 레벨 1) | Premium Yearly | 1년 | {{PRICE_YEARLY}} |
+| `pass_basic_7d` | **Non-Renewing Subscription** | Basic Pass 7 days | 7일 | ₩9,900 / $9.99 |
+| `pass_event_7d` | **Non-Renewing Subscription** | Event Pass 7 days | 7일 | ₩12,900 / $12.99 |
+| `pass_pro_7d` | **Non-Renewing Subscription** | Pro Pass 7 days | 7일 | ₩15,000 / $14.99 |
+| `custom_frame` | **Consumable** | Custom Frame | — | ₩4,900 / $4.99 |
 
-> ⚠️ billing 담당 참고: RevenueCat은 Apple 비갱신 구독에 만료일을 붙이지 않아요. 엔타이틀먼트에 붙이면 평생권처럼 동작해요. RevenueCat 직원 답변: "Apple does not put an expiration date on non-renewing purchases" → 앱에서 `nonSubscriptionTransactions`의 구매 시각 + 7일로 직접 만료 처리 권장. Source: https://community.revenuecat.com/general-questions-7/is-there-an-officially-supported-way-to-configure-ios-non-renewing-subscriptions-in-revenuecat-7808
+- 예전 계획의 `event_pass_7d`, `pro_monthly`, `pro_yearly`는 **만들지 않아요**. 앱은 혹시 있는 옛 구매를 읽기만 해요(`event_pass_7d` → 행사, `pro` 구독 → 프로).
+- 가격은 App Store Connect의 가격 등급에서 대한민국 ₩9,900 / ₩12,900 / ₩15,000 / ₩4,900, 미국 $9.99 / $12.99 / $14.99 / $4.99에 맞는 등급을 고르고, 다른 나라는 자동 환산을 써요. 정확한 등급 번호는 콘솔에서 확인하세요 `[미확인]`.
+- `custom_frame`은 소모성이라 여러 번 살 수 있어요. 한 번 살 때마다 프레임 1개를 저장할 수 있어요(앱이 RevenueCat의 `nonSubscriptionTransactions`에서 개수를 세요). 소모성 구매는 '구매 복원'으로 돌아오지 않을 수 있어서, 계정 로그인(Firebase uid로 RevenueCat logIn)이 켜지기 전에는 기기를 바꾸면 개수가 사라질 수 있어요 `[RevenueCat 문서로 확인 권장]`.
 
-### event_pass_7d — 표시 이름 KR (≤30)
+> ⚠️ billing 참고: RevenueCat은 Apple 비갱신 구독에 만료일을 붙이지 않아요. 앱(js/billing.js)은 만료일이 없는 엔타이틀먼트를 믿지 않고 `nonSubscriptionTransactions`의 구매 시각 + 7일로 직접 끝내요. 그래서 RevenueCat에서 이용권을 엔타이틀먼트에 붙여도 평생권이 되지 않아요. Source: https://community.revenuecat.com/general-questions-7/is-there-an-officially-supported-way-to-configure-ios-non-renewing-subscriptions-in-revenuecat-7808
+
+### pass_basic_7d — 표시 이름 KR / EN (≤30)
 ```
-7일 행사 패스
+베이직 이용권 (7일)
 ```
-### event_pass_7d — 설명 KR (≤45)
 ```
-7일 동안 Premium 기능 모두 사용 (자동 갱신 없음)
+Basic Pass (7 days)
 ```
-### event_pass_7d — Display Name EN (≤30)
+### pass_basic_7d — 설명 KR / EN (≤45)
 ```
-7-Day Event Pass
+워터마크 없이 모든 프레임·스티커, 7일
 ```
-### event_pass_7d — Description EN (≤45)
 ```
-All Premium features for 7 days. No renewal.
+No watermark, all frames & stickers. 7 days.
 ```
-### pro_monthly — 표시 이름 KR (≤30)
+### pass_event_7d — 표시 이름 KR / EN (≤30)
 ```
-Premium 월간
+행사 이용권 (7일)
 ```
-### pro_monthly — 설명 KR (≤45)
 ```
-원격 같이 찍기·행사 모드·로고 프레임 등 매달
+Event Pass (7 days)
 ```
-### pro_monthly — Display Name EN (≤30)
+### pass_event_7d — 설명 KR / EN (≤45)
 ```
-Premium Monthly
+로고 프레임·행사 모드·손님 갤러리, 7일
 ```
-### pro_monthly — Description EN (≤45)
 ```
-Duo shoot, event mode, logo frames & more
+Logo frame, event mode, guest gallery. 7 days
 ```
-### pro_yearly — 표시 이름 KR (≤30)
+### pass_pro_7d — 표시 이름 KR / EN (≤30)
 ```
-Premium 연간
+프로 이용권 (7일)
 ```
-### pro_yearly — 설명 KR (≤45)
 ```
-Premium 기능 모두, 1년 동안 더 저렴하게
+Pro Pass (7 days)
 ```
-### pro_yearly — Display Name EN (≤30)
+### pass_pro_7d — 설명 KR / EN (≤45)
 ```
-Premium Yearly
+모든 기능과 친구와 같이 찍기·앨범, 7일
 ```
-### pro_yearly — Description EN (≤45)
 ```
-All Premium features for a year, save more
+Everything, plus Duo shoot & albums. 7 days.
 ```
-### 구독 그룹 표시 이름 KR / EN
-`Moment Cut Premium` / `Moment Cut Premium`
+### custom_frame — 표시 이름 KR / EN (≤30)
+```
+내 프레임 1개
+```
+```
+Custom Frame
+```
+### custom_frame — 설명 KR / EN (≤45)
+```
+직접 만든 프레임 하나를 저장해요
+```
+```
+Save one frame you made yourself.
+```
 
 **각 IAP의 App Review Screenshot:** 페이월 화면(상품·가격·기간·약관/개인정보 링크·구매 복원 버튼이 보이게)을 iPhone 6.9" 크기로 1장씩. **Review Notes:** review-notes.md의 "Purchases" 문단을 붙여 넣기.
 첫 IAP는 앱 버전과 **함께** 심사에 제출해야 해요 (버전 페이지의 "In-App Purchases and Subscriptions" 섹션에서 선택) `[일반 지식, 제출 화면에서 확인]`.
@@ -360,7 +375,7 @@ All Premium features for a year, save more
    ```
    스티커·글자로 꾸며요
    ```
-5. 멀리 있는 친구와 같이 찍기 — 두 사람이 한 프레임에 합쳐진 결과 + "Premium" 배지
+5. 멀리 있는 친구와 같이 찍기 — 두 사람이 한 프레임에 합쳐진 결과 + "프로 이용권" 표시
    캡션 (≤20)
    ```
    멀리 있어도 한 프레임에
@@ -372,4 +387,4 @@ All Premium features for a year, save more
    ```
 
 영어 현지화 캡션: 1 "Christmas & Seollal strips" 2 "Pick a frame, then smile" 3 "Take 8, keep the best 4" 4 "Stickers, text & dates" 5 "Far apart, one frame" 6 "Send to any phone by QR".
-5번처럼 유료 기능을 보여 주는 스크린샷은 Premium 표시를 넣는 게 안전해요 `[권장]`.
+5번처럼 유료 기능을 보여 주는 스크린샷은 이용권 표시(예: "프로 이용권")를 넣는 게 안전해요 `[권장]`.

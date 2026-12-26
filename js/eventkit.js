@@ -23,6 +23,16 @@ const KEY = 'momentcut:eventkit', MAX_EVENTS = 20;
 const ALBUM_RE = /^[A-Za-z0-9_-]{22}$/;
 const UPLOAD_MAX = 600 * 1024;
 const LAYOUTS = [['strip', '세로'], ['wide', '가로'], ['square', '사각형']];
+// 단체 모드 (core): a generated frame gets a frame picture for every layout, 6컷 and 9컷 included
+const FRAME_LAYOUTS = Array.isArray(MC.LAYOUTS) && MC.LAYOUTS.length ? MC.LAYOUTS.map((l) => l.id) : LAYOUTS.map((l) => l[0]);
+const nPhotos = () => { try { return typeof MC.photoCount === 'function' ? MC.photoCount() : 4; } catch (e) { return 4; } };
+// wizard previews: the three 4컷 shapes, plus the current 6컷/9컷 shape when that is what is being shot
+function previewLayouts() {
+  const cur = MC.state && MC.state.cfg && MC.state.cfg.layout;
+  if (nPhotos() === 4 || !cur || LAYOUTS.some((l) => l[0] === cur) || !FRAME_LAYOUTS.includes(cur)) return LAYOUTS;
+  let name = cur; try { name = MC.layoutName(cur); } catch (e) { /* ignore */ }
+  return LAYOUTS.concat([[cur, name]]);
+}
 const TYPES = [
   { id: 'wedding', name: '결혼식', icon: '💍', bg: '#f8f3e9', accent: '#a9843a', font: 'serif',
     ph: '민지 ♥ 준호', phrases: ['오래오래 행복하게', '두 사람의 첫 페이지', '함께라서 좋은 날'],
@@ -197,7 +207,7 @@ function injectCss() {
   .mcek-prev{display:flex;gap:14px;align-items:flex-end;justify-content:center;flex-wrap:wrap;padding:14px;border-radius:var(--mc-r-md,14px);background:var(--mc-sunken,rgba(3,7,24,.42))}
   .mcek-prev figure{margin:0;text-align:center}
   .mcek-prev canvas{display:block;max-width:100%;height:auto;border-radius:4px;box-shadow:var(--mc-shadow-photo,0 10px 30px rgba(0,0,0,.5))}
-  .mcek-prev canvas.strip{width:92px}.mcek-prev canvas.wide{width:250px}.mcek-prev canvas.square{width:140px}
+  .mcek-prev canvas.strip{width:92px}.mcek-prev canvas.wide{width:250px}.mcek-prev canvas.square{width:140px}.mcek-prev canvas.grid6{width:120px}.mcek-prev canvas.grid6w{width:190px}.mcek-prev canvas.grid9{width:140px}
   .mcek-prev figcaption{margin-top:8px;font-size:var(--mc-fs-xs,12px);color:var(--mc-muted,#b6bdd5)}
   .mcek .check{display:flex;align-items:flex-start;gap:10px;min-height:44px;margin:4px 0;font-size:var(--mc-fs-md,15px);line-height:1.45;cursor:pointer}
   .mcek .check input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--mc-gold,#f2c14e)}
@@ -474,7 +484,7 @@ async function makeFrame(spec) {
   if (!S || typeof S.addFrame !== 'function' || typeof S.putImage !== 'function' || typeof S.sanitizeCfg !== 'function') { toast('프레임 기능을 불러오지 못했어요'); return null; }
   const pre = buildCfg(spec, null);
   const overlay = {};
-  for (const [type] of LAYOUTS) {
+  for (const type of FRAME_LAYOUTS) {
     const c = overlayCanvas(type, spec, pre, 2);
     let data = '';
     try { data = c.toDataURL('image/png'); } catch (e) { data = ''; }
@@ -602,7 +612,8 @@ function wizard(type) {
   // previews
   const prev = h('div', { class: 'mcek-prev', 'aria-label': '프레임 미리보기', role: 'group' });
   const cvs = {};
-  LAYOUTS.forEach(([t, n]) => { cvs[t] = h('canvas', { class: t, role: 'img', 'aria-label': n + ' 프레임 미리보기' }); prev.appendChild(h('figure', null, cvs[t], h('figcaption', { text: n }))); });
+  const PREV = previewLayouts();
+  PREV.forEach(([t, n]) => { cvs[t] = h('canvas', { class: t, role: 'img', 'aria-label': n + ' 프레임 미리보기' }); prev.appendChild(h('figure', null, cvs[t], h('figcaption', { text: n }))); });
   // options
   const collect = h('input', { type: 'checkbox', checked: true });
   const lock = h('input', { type: 'checkbox' });
@@ -636,7 +647,7 @@ function wizard(type) {
   function renderPreviews() {
     const sp = readSpec();
     const cfg = buildCfg(sp, null);
-    for (const [t] of LAYOUTS) {
+    for (const [t] of PREV) {
       const c = cvs[t];
       try {
         MC.compose(c, Object.assign({}, cfg, { layout: t }), [], { scale: 0.34 });
@@ -977,6 +988,7 @@ function onlineCard(ev) {
     const msg = h('p', { class: 'mcek-err', 'aria-live': 'polite' });
     const mk = h('button', { class: 'primary', type: 'button', text: '온라인 앨범 만들기' });
     mk.addEventListener('click', async () => {
+      if (typeof MC.requirePro === 'function' && !(await MC.requirePro('album'))) return;   // 프로 이용권 (js/billing.js)
       mk.disabled = true; msg.textContent = '';
       try {
         const r = await B().invoke('album-create', { title: ev.name, eventType: ev.type, date: ev.date, phrase: ev.phrase });
@@ -1164,7 +1176,7 @@ function collecting() {
   if (document.body.classList.contains('mc-framegen')) return null;
   try { if (MC.gallery && MC.gallery._guest && MC.gallery._guest.on) return null; } catch (e) { /* ignore */ }
   const st = MC.state;
-  if (!st || !Array.isArray(st.selected) || st.selected.length !== 4 || !st.selected.every((i) => st.shots && st.shots[i])) return null;
+  if (!st || !Array.isArray(st.selected) || st.selected.length !== nPhotos() || !st.selected.every((i) => st.shots && st.shots[i])) return null;
   return ev;
 }
 function sigNow() { const st = MC.state; try { return JSON.stringify([st.cfg, st.stickers, st.edition, !!st.bgImg]); } catch (e) { return String(Date.now()); } }

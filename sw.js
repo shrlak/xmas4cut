@@ -17,7 +17,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-26.6';
+const VERSION = '2026-12-26.8';
 const PREFIX = 'momentcut-';
 const CACHE = PREFIX + VERSION;
 
@@ -30,9 +30,10 @@ const PRECACHE_OPTIONAL = [
   'js/config.js', 'js/backend-config.js', 'js/backend.js', 'js/auth.js', 'js/billing.js', 'js/studio.js', 'js/frametab.js',
   'js/event.js', 'js/gallery.js', 'js/duo.js', 'js/native.js', 'js/library.js', 'js/shell.js', 'js/pwa.js',
   'js/motion.js', 'js/pose.js', 'js/message.js', 'js/eventkit.js',
+  'js/photofx.js', 'js/doodle.js', 'js/gesture.js', 'js/remote.js', 'js/flipbook.js', 'js/outfit.js', 'js/tilt.js', 'js/stamp.js', 'js/pet.js', 'js/cards.js', 'js/relay.js', 'js/gift.js', 'js/capsule.js', 'js/ouralbum.js', 'js/wallet.js', 'js/account.js', 'js/market.js', 'js/pricing.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-32.png',
-  'privacy.html', 'terms.html', 'support.html'
+  'privacy.html', 'terms.html', 'support.html', 'pricing.html'
 ];
 
 const NET_TIMEOUT_MS = 4000;
@@ -55,6 +56,7 @@ function route(req) {
   const isNav = req.mode === 'navigate' || rel === '' || /\.html?$/.test(rel);
   if (isNav) return url.search ? 'page-nostore' : 'page';
   if (/^js\/.+\.js$/.test(rel) && !url.searchParams.has('v')) return 'network-first';
+  if (/^lib\/mediapipe\//.test(rel)) return 'cache-static';               // ~20 MB, fixed version: never re-download in the background
   if (url.searchParams.has('v')) return 'cache-first';
   if (/^(lib|icons)\//.test(rel) || /\.(png|jpe?g|webp|gif|svg|ico|webmanifest|woff2?|mp3|m4a|ogg)$/.test(rel)) return 'cache-first';
   return 'network-first';
@@ -125,6 +127,12 @@ async function cacheFirst(req, event) {
   try { return await refresh; } catch (e) { return offline(true); }
 }
 
+async function cacheStatic(req) {
+  const hit = await fromCache(req);
+  if (hit) return hit;
+  try { const res = await fetch(req); if (res && res.ok) put(req, res.clone()); return res; } catch (e) { return offline(true); }
+}
+
 function offline(asset) {
   if (asset) return new Response('', { status: 504, statusText: 'offline' });
   return new Response(
@@ -172,6 +180,7 @@ self.addEventListener('fetch', (event) => {
   else if (r === 'page-nostore') event.respondWith(page(req, false));
   else if (r === 'network-first') event.respondWith(networkFirst(req));
   else if (r === 'cache-first') event.respondWith(cacheFirst(req, event));
+  else if (r === 'cache-static') event.respondWith(cacheStatic(req));
 });
 
 self.__mc = { route, VERSION, CACHE, PRECACHE_REQUIRED, PRECACHE_OPTIONAL };

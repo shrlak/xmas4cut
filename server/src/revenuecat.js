@@ -6,8 +6,16 @@ import { HttpError, isSet, safeEqual, now, log } from './util.js';
 const DAY = 86400000;
 export const UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const baseId = (p) => String(p || '').split(':')[0];
-const passId = (env) => (isSet(env.EVENT_PASS_PRODUCT_ID) ? env.EVENT_PASS_PRODUCT_ID : 'event_pass_7d');
-const passDays = (env) => Number(env.EVENT_PASS_DAYS) || 7;
+// 7-day non-renewing passes (pass_basic_7d / pass_event_7d / pass_pro_7d; event_pass_7d is the old id, still read).
+// RevenueCat gives them no expiry, so it is worked out here: last purchase of that product + PASS_DAYS.
+const DEFAULT_PASSES = ['pass_basic_7d', 'pass_event_7d', 'pass_pro_7d', 'event_pass_7d'];
+export const passIds = (env) => {
+  const list = isSet(env.PASS_PRODUCT_IDS) ? String(env.PASS_PRODUCT_IDS).split(',').map((x) => x.trim()).filter(Boolean) : DEFAULT_PASSES.slice();
+  if (isSet(env.EVENT_PASS_PRODUCT_ID) && !list.includes(env.EVENT_PASS_PRODUCT_ID)) list.push(env.EVENT_PASS_PRODUCT_ID);
+  return list;
+};
+const isPass = (env, productId) => passIds(env).includes(baseId(productId));
+const passDays = (env) => Number(env.PASS_DAYS || env.EVENT_PASS_DAYS) || 7;
 export const PAID = ['pro', 'event'];
 
 export function webhookAuthorized(req, env) {
@@ -37,8 +45,9 @@ export async function syncFromRest(env, uid) {
   for (const [ent, e] of Object.entries(sub.entitlements || {})) {
     if (!ent || ent.length > 64) continue;
     let expires = e && e.expires_date ? Date.parse(e.expires_date) : null;
-    if (baseId(e && e.product_identifier) === passId(env)) {
-      const buys = Object.entries(sub.non_subscriptions || {}).filter(([p]) => baseId(p) === passId(env)).flatMap(([, l]) => l || []);
+    if (isPass(env, e && e.product_identifier)) {
+      const prod = baseId(e && e.product_identifier);
+      const buys = Object.entries(sub.non_subscriptions || {}).filter(([p]) => baseId(p) === prod).flatMap(([, l]) => l || []);
       const last = Math.max(0, ...buys.map((b) => Date.parse(b.purchase_date || '') || 0), Date.parse((e && e.purchase_date) || '') || 0);
       expires = (last || t) + passDays(env) * DAY;
     }
@@ -65,7 +74,7 @@ async function applyEvent(env, ev, uids) {
     'TEMPORARY_ENTITLEMENT_GRANT', 'REFUND_REVERSED', 'CANCELLATION', 'BILLING_ISSUE', 'EXPIRATION'];
   if (!grant.includes(type)) return;
   let expires = ev.expiration_at_ms == null ? null : Number(ev.expiration_at_ms);
-  if (baseId(ev.product_id) === passId(env)) expires = (Number(ev.purchased_at_ms) || t) + passDays(env) * DAY;
+  if (isPass(env, ev.product_id)) expires = (Number(ev.purchased_at_ms) || t) + passDays(env) * DAY;
   if (type === 'EXPIRATION') expires = Math.min(expires == null ? t : expires, t);
   if (type === 'CANCELLATION' && ev.cancel_reason === 'CUSTOMER_SUPPORT') expires = t;    // refund
   const rows = [];
@@ -73,7 +82,9 @@ async function applyEvent(env, ev, uids) {
   await upsertRows(env, rows);
 }
 
-export async function handleWebhook(req, env) {
+// onEvent: optional list of (env, ev) => Promise — e.g. wallet.js crediting consumable credit packs. They run for every new
+// (not duplicate) verified event before entitlements; a throw makes the webhook answer 500, so RevenueCat retries.
+export async function handleWebhook(req, env, onEvent) {
   if (!webhookAuthorized(req, env)) throw new HttpError(401, 'auth', 'bad webhook secret');
   let body;
   try { body = JSON.parse(await req.text()); } catch (e) { throw new HttpError(400, 'bad_request', 'invalid json'); }
@@ -84,6 +95,7 @@ export async function handleWebhook(req, env) {
     const seen = await env.DB.prepare('SELECT id FROM revenuecat_events WHERE id = ?').bind(String(ev.id)).first();
     if (seen) return { ok: true, duplicate: true };
   }
+  for (const fn of onEvent || []) await fn(env, ev);
   const uids = [...new Set([ev.app_user_id, ev.original_app_user_id, ...(ev.aliases || []), ...(ev.transferred_to || []), ...(ev.transferred_from || [])]
     .filter((x) => typeof x === 'string' && UID_RE.test(x)))];
   if (isSet(env.REVENUECAT_SECRET_API_KEY)) { for (const uid of uids) await syncFromRest(env, uid); }

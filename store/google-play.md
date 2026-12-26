@@ -1,6 +1,6 @@
 # Moment Cut — Google Play Console 입력값 (KR / EN)
 
-작성일: 2026-12-26 · `[미확인]` = 공식 문서로 확인하지 못한 부분. 가격은 `{{PRICE_…}}`, 연락처는 `{{CONTACT_EMAIL}}` 자리표시자.
+작성일: 2026-12-26 · `[미확인]` = 공식 문서로 확인하지 못한 부분. 가격은 오너 결정(2026-12-26): 베이직 ₩9,900 / $9.99 · 행사 ₩12,900 / $12.99 · 프로 ₩15,000 / $14.99 (7일, 자동 갱신 없음) · 내 프레임 1개 ₩4,900 / $4.99. 연락처는 `{{CONTACT_EMAIL}}` 자리표시자.
 
 **글자 수 Source:** Google, *Create and set up your app* — 앱 이름 30자, 간단한 설명 80자, 자세한 설명 4,000자 (전각·반각 동일하게 셈). https://support.google.com/googleplay/android-developer/answer/9859152?hl=en
 
@@ -52,18 +52,20 @@ Moment Cut은 휴대폰과 태블릿 카메라로 찍는 크리스마스·설날
 ■ QR로 친구 폰에 바로 보내기
 화면의 QR을 친구 폰 카메라로 찍으면 사진과 영상이 바로 전송돼요. 개발자 서버에 저장하지 않고 기기끼리 직접 주고받아요. 와이파이든 LTE든 괜찮아요.
 
-■ Premium 기능
-· 멀리 있는 친구와 같이 찍기: 6자리 코드로 두 기기를 연결하면 두 카메라가 한 프레임에 합쳐져요
-· 손님 폰 갤러리: 손님이 자기 폰에서 완성한 사진을 QR로 호스트 기기에 모아요
-· 행사 모드: PIN으로 잠그는 키오스크 화면, 자동으로 처음 화면으로 돌아가기
-· 로고 프레임: 우리 가게·모임 로고를 프레임에 넣어요
+■ 7일 이용권
+· 베이직: 워터마크 없이, 모든 기본 프레임·스티커
+· 행사: 베이직 + 로고·행사 이름 프레임, 행사 모드(PIN으로 잠그는 키오스크 화면), 손님 폰 갤러리
+· 프로: 행사 + 멀리 있는 친구와 같이 찍기(6자리 코드로 두 카메라를 한 프레임에), 우리 앨범·공유 앨범
+· 내 프레임: 직접 만든 프레임은 하나씩 따로 사요. 기본 프레임은 무료예요.
 
 ■ 광고도, 회원가입도 없어요
 광고, 분석 도구, 추적이 없고 계정도 필요 없어요. 설정과 프레임은 기기 안에만 저장돼요.
 
 ■ 구매 안내
-· 7일 행사 패스: 한 번 결제하면 7일 동안 Premium 기능을 쓸 수 있어요. 자동으로 갱신되지 않아요.
-· Premium 월간·연간 구독: 해지하기 전까지 자동으로 갱신돼요. Google Play 스토어 > 프로필 > 결제 및 정기 결제 > 정기 결제에서 언제든 해지할 수 있어요.
+· 촬영·꾸미기·저장·QR 보내기는 무료예요. 무료 사진에는 작은 Moment Cut 표시가 들어가요.
+· 베이직(₩9,900) · 행사(₩12,900) · 프로(₩15,000) 이용권: 한 번 결제하면 7일 동안 쓸 수 있어요. 자동으로 갱신되거나 다시 결제되지 않아요.
+· 내 프레임(하나에 ₩4,900): 한 번 결제하면 그 프레임을 계속 쓰고 고칠 수 있어요.
+· 사용하지 않았다면 구매 후 7일 안에 전액 환불돼요(Google Play에 환불 요청).
 
 이용약관: https://shrlak.github.io/momentcut/terms.html
 개인정보 처리방침: https://shrlak.github.io/momentcut/privacy.html
@@ -91,18 +93,20 @@ A short video of the shoot is made on your device. The microphone is never used;
 ■ Send to a friend's phone by QR
 Scan the on-screen QR with another phone and the photo and video arrive straight away. They go device to device and are never stored on the developer's servers. Works on Wi-Fi or mobile data.
 
-■ Premium features
-· Shoot together from far away: link two devices with a 6-digit code and both cameras merge into one frame
-· Guest phone gallery: guests send photos they finished on their own phones to a host device by QR
-· Event mode: PIN-locked kiosk screen that resets itself between guests
-· Logo frame: put your shop's or group's logo into the frame
+■ 7-day passes
+· Basic: no watermark, every built-in frame and sticker
+· Event: Basic + logo and event-name frames, Event mode (PIN-locked kiosk screen), Guest phone gallery
+· Pro: Event + Shoot together from far away (two cameras in one frame with a 6-digit code), Our album and shared albums
+· Custom frames: frames you make yourself are bought one by one. Built-in frames are free.
 
 ■ No ads, no sign-up
 No ads, no analytics, no tracking and no account. Settings and frames stay on your device.
 
 ■ About purchases
-· 7-day Event Pass: a one-time purchase that unlocks Premium for 7 days. It does not renew.
-· Premium Monthly and Yearly subscriptions renew automatically until cancelled. Cancel any time in Google Play Store > Profile > Payments & subscriptions > Subscriptions.
+· Shooting, decorating, saving and sending by QR are free. Free photos carry a small Moment Cut mark.
+· Basic ($9.99), Event ($12.99) and Pro ($14.99) passes: a one-time purchase that works for 7 days. Passes never renew and are never charged again.
+· Custom frame ($4.99 each): a one-time purchase; keep using and editing that frame.
+· If you have not used it, you get a full refund within 7 days of purchase (request it from Google Play).
 
 Terms of Use: https://shrlak.github.io/momentcut/terms.html
 Privacy Policy: https://shrlak.github.io/momentcut/privacy.html
@@ -145,9 +149,9 @@ Source: 같은 *Create and set up your app* 페이지 — "A contact email addre
 https://shrlak.github.io/momentcut/privacy.html
 
 ### 3-2. 앱 액세스 (App access)
-선택: **"모든 기능을 별도 액세스 권한 없이 사용할 수 있음"이 아님 → "일부 기능이 제한됨"** 을 고르고 아래 안내를 넣으세요. 로그인은 없지만 Premium이 결제로 잠겨 있어요.
+선택: **"모든 기능을 별도 액세스 권한 없이 사용할 수 있음"이 아님 → "일부 기능이 제한됨"** 을 고르고 아래 안내를 넣으세요. 로그인은 없지만 이용권 기능과 일부 프레임·스티커가 결제로 잠겨 있어요.
 ```
-No account or login is needed. Premium features (Duo "shoot together from far away", Guest phone gallery, Event mode, Logo frame) are unlocked by an in-app purchase. Reviewers can buy the 7-day Event Pass with a license-testing account (test cards are not charged).
+No account or login is needed. Shooting, decorating and sharing are free (with a small watermark and half of the built-in frames and stickers). 7-day passes unlock the rest: Basic (no watermark, all frames and stickers), Event (+ logo frames, Event mode, Guest phone gallery), Pro (+ Duo "shoot together from far away", albums). Custom frames you make yourself are a separate one-time purchase per frame. Reviewers can buy any pass with a license-testing account (test cards are not charged).
 Demo without a camera: if camera permission is denied or no camera is found, the start screen shows "카메라 없이 체험해 보기" (Try without a camera); tap it to use the built-in demo camera.
 Duo needs two devices: device A taps "멀리 있는 친구와 같이 찍기" > "방 만들기" and shows a 6-digit code; device B taps "코드로 들어가기" and enters it. Both previews then appear in one frame. A demo video: {{DUO_DEMO_VIDEO_URL}}
 Event mode PIN for testing: set any 4-digit PIN when you turn it on; to exit, enter that PIN.
@@ -170,7 +174,7 @@ Source: https://support.google.com/googleplay/android-developer/answer/9898843?h
 | 도박·모의 도박 | 아니요 |
 | 사용자 간 상호작용 / 콘텐츠 교환 | **예** — 듀오 모드(코드로 연결한 두 기기 간 실시간 영상, 소리 없음), 손님 폰 갤러리(사진을 호스트 기기로 전송) |
 | 사용자 위치 공유 | 아니요 |
-| 디지털 상품 구매 | **예** (행사 패스·구독) |
+| 디지털 상품 구매 | **예** (7일 이용권, 내 프레임) |
 | 제한 없는 인터넷 액세스(웹 브라우저) | 아니요 |
 | 음란물·혐오 관련 사용자 생성 콘텐츠 공개 게시 | 아니요 (공개 게시판·피드 없음) |
 
@@ -235,18 +239,19 @@ Source: https://support.google.com/googleplay/android-developer/answer/9898843?h
 
 ## 5. 인앱 상품 · 정기 결제 (Monetize › Products)
 
-Google Play에는 Apple 같은 '비갱신 구독' 유형이 없어서 행사 패스를 **정기 결제 상품의 선불 요금제(prepaid base plan)** 로 만드는 걸 권장해요. RevenueCat: prepaid 요금제는 "don't renew automatically", 기간은 "varies from 1 day to 1 year" (1주는 범위 안, 정확한 선택지는 콘솔 확인). Source: https://www.revenuecat.com/docs/subscription-guidance/google-prepaid-plans
-→ 이렇게 하면 만료일이 Google에서 오므로 앱이 따로 7일을 계산할 필요가 없어요. 대안: 일회성 상품(소비형) + 앱에서 구매 시각 + 7일 계산.
+이용권 3개와 내 프레임은 모두 **일회성 상품(소비형, one-time product)** 으로 만들어요(오너 결정 2026-12-26). 앱(js/billing.js)이 RevenueCat의 `nonSubscriptionTransactions` 구매 시각 + 7일로 이용권을 끝내고, `custom_frame`은 구매 횟수만큼 프레임 자리를 줘요. 다시 살 수 있어야 하니 RevenueCat이 소비 처리하게 두세요(Play Console에서는 별도 설정 없음) `[RevenueCat 문서로 확인 권장]`.
+대안: 이용권을 정기 결제 상품의 선불 요금제(prepaid, 1주)로 만들어도 앱은 그대로 동작해요(만료일이 있는 엔타이틀먼트는 그대로 믿어요). Source: https://www.revenuecat.com/docs/subscription-guidance/google-prepaid-plans
 
-| 상품 ID | 유형 | 기본 요금제 ID | 기간 | 갱신 | 가격 |
-|---|---|---|---|---|---|
-| `event_pass_7d` | 정기 결제 | `prepaid-7d` | 1주 | 선불(갱신 안 됨) | {{PRICE_EVENT_PASS}} |
-| `pro` | 정기 결제 | `monthly` | 1개월 | 자동 갱신 | {{PRICE_MONTHLY}} |
-| `pro` | (같은 상품) | `yearly` | 1년 | 자동 갱신 | {{PRICE_YEARLY}} |
+| 상품 ID | 유형 | 이름 (KR / EN) | 기간 | 가격 (KRW / USD) |
+|---|---|---|---|---|
+| `pass_basic_7d` | 일회성(소비형) | 베이직 이용권 (7일) / Basic Pass (7 days) | 7일 (앱이 계산) | ₩9,900 / $9.99 |
+| `pass_event_7d` | 일회성(소비형) | 행사 이용권 (7일) / Event Pass (7 days) | 7일 (앱이 계산) | ₩12,900 / $12.99 |
+| `pass_pro_7d` | 일회성(소비형) | 프로 이용권 (7일) / Pro Pass (7 days) | 7일 (앱이 계산) | ₩15,000 / $14.99 |
+| `custom_frame` | 일회성(소비형) | 내 프레임 1개 / Custom Frame | — | ₩4,900 / $4.99 |
 
-- iOS 제품 ID와 맞추려면 RevenueCat에서 Play 제품을 `pro:monthly`, `pro:yearly`로 등록하고 같은 Offering의 패키지(`$rc_monthly`, `$rc_annual`)에 iOS `pro_monthly`/`pro_yearly`와 묶어요 `[billing 담당과 ID 확정]`.
-- 상품 이름/설명(KR): app-store.md 6절 문구 재사용 (Google 이름 한도 `[미확인: 콘솔 표시 한도]`).
-- 정기 결제 혜택(Benefits) 항목 KR: "멀리 있는 친구와 같이 찍기", "손님 폰 갤러리", "행사 모드", "로고 프레임".
+- 예전 계획의 `event_pass_7d`, `pro`(monthly/yearly)는 **만들지 않아요**. 앱은 옛 id를 읽기만 해요.
+- 상품 설명: app-store.md 6절 문구를 그대로 써요. 가격은 기본 가격(KRW)을 넣고 미국 가격을 $9.99 / $12.99 / $14.99 / $4.99로 직접 고쳐요. 나머지 나라는 자동 환산.
+- RevenueCat: 4개 상품을 Play 앱에 가져온 뒤 `default` 오퍼링에 패키지로 넣어요(앱은 상품 ID로 찾아요). 엔타이틀먼트는 붙여도 되고 안 붙여도 돼요.
 - 수수료 참고: 한국(KR)은 **2026-12-31**부터 새 수수료 체계 — 자동 갱신 정기 결제 10%(+결제 수수료 5%), 그 외 신규 설치 20%, 연 100만 달러 이하 구간 10% 등. Source: https://support.google.com/googleplay/android-developer/answer/16954621?hl=en · 기존 체계: https://support.google.com/googleplay/android-developer/answer/112622?hl=en
 - **라이선스 테스트:** 설정 › 라이선스 테스트에 테스터 Gmail을 넣으면 실제 청구 없이 구매 테스트 `[일반 지식]`.
 

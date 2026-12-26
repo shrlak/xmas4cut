@@ -1,0 +1,1 @@
+gesture_recognizer.task — MediaPipe Gesture Recognizer, float16 v1 (Apache-2.0), from storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/ ; sha256 97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482 ; used by js/gesture.js

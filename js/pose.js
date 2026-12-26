@@ -5,7 +5,14 @@
  * the photo, the motion clip or the session video. Off by default; turned on from the camera side panel, 촬영 옵션
  * or the home card. Order: 순서대로 (a curated order per edition) or 랜덤 (reshuffled every session).
  *
- * Public: MC.pose = { on(), setOn(v), order(), setOrder('seq'|'random'), list(edition), forShot(n), svg(pose) }
+ * Public: MC.pose = { on(), setOn(v), order(), setOrder('seq'|'random'), list(edition), forShot(n), svg(pose),
+ *   mission(), setMission(v), missions(edition), missionFor(n), results() → {total, done, ids}, markDone(shotIndex, v),
+ *   sticker(), setSticker(v) }
+ *
+ * 포즈 미션 게임 (off by default): instead of a pose, each cut gets a random fun mission (볼 꼬집기, 하트 만들기 …,
+ * plus a few per edition), shown on the same card during the countdown. Missions are reshuffled every session. In the
+ * editor (#slotEdit) a box shows the session's missions; tapping one marks it as done ("미션 성공 5/8", no AI judging).
+ * Optionally (off by default) the mission names are drawn on the photos (MC.hooks.layer, stage 'photos').
  */
 (() => {
   'use strict';
@@ -73,13 +80,83 @@
 
   /* ---------------- prefs ---------------- */
   function load() {
-    try { const p = JSON.parse(localStorage.getItem(KEY) || 'null'); if (p) return { on: !!p.on, order: p.order === 'random' ? 'random' : 'seq' }; } catch (e) { /* ignore */ }
-    return { on: false, order: 'seq' };
+    try { const p = JSON.parse(localStorage.getItem(KEY) || 'null'); if (p) return { on: !!p.on, order: p.order === 'random' ? 'random' : 'seq', mission: !!p.mission, stick: !!p.stick }; } catch (e) { /* ignore */ }
+    return { on: false, order: 'seq', mission: false, stick: false };
   }
   const P = load();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* ignore */ } }
   function setOn(v) { P.on = !!v; save(); syncUI(); update(); }
   function setOrder(o) { P.order = o === 'random' ? 'random' : 'seq'; shuffled = null; save(); syncUI(); }
+
+  /* ---------------- 포즈 미션 (original mission ideas; emoji icons, or a pose drawing above) ---------------- */
+  const MISSIONS = {
+    pinch: { name: '볼 꼬집기', cap: '옆 사람 볼을 살짝 꼬집어요', icon: '🤏' },
+    heart: { name: '하트 만들기', cap: '손가락이든 팔이든 하트!', pose: 'heart' },
+    back: { name: '서로 등 대기', cap: '등을 맞대고 멋있게 서요', icon: '🧍' },
+    same: { name: '같은 표정', cap: '다 같이 똑같은 표정을 지어요', icon: '🪞' },
+    v3: { name: '브이 세 개', cap: '화면 속 브이를 세 개 만들어요', pose: 'v' },
+    wow: { name: '깜짝 놀라기', cap: '방금 유령을 본 것처럼!', pose: 'surprise' },
+    wink: { name: '윙크', cap: '한쪽 눈을 찡긋해요', icon: '😉' },
+    flower: { name: '손 꽃받침', cap: '두 손으로 얼굴을 받쳐요', pose: 'flower' },
+    puff: { name: '볼 빵빵', cap: '볼에 바람을 가득 넣어요', icon: '🐡' },
+    point: { name: '서로 가리키기', cap: '"너 때문이야!" 하고 가리켜요', icon: '👉' },
+    glasses: { name: '손가락 안경', cap: '손가락으로 동그란 안경을 만들어요', icon: '👓' },
+    tall: { name: '키 바꾸기', cap: '작은 사람은 크게, 큰 사람은 작게', icon: '📏' },
+    cat: { name: '고양이 손', cap: '주먹을 쥐고 냐옹~', icon: '🐱' },
+    shh: { name: '쉿, 비밀', cap: '검지를 입에 대고 비밀스럽게', icon: '🤫' },
+    think: { name: '명탐정', cap: '턱을 짚고 범인을 찾아요', pose: 'think' },
+    jump: { name: '만세!', cap: '두 팔을 번쩍 들어요', pose: 'jump' },
+    // per edition
+    rudolph: { name: '루돌프 뿔', cap: '손가락으로 머리 위에 뿔을 만들어요', icon: '🦌', ed: 'xmas' },
+    hoho: { name: '산타 웃음', cap: '배를 잡고 호호호!', pose: 'hoho', ed: 'xmas' },
+    cold: { name: '추워서 덜덜', cap: '서로 꼭 붙어서 덜덜 떨어요', icon: '🥶', ed: 'xmas' },
+    gift: { name: '선물 받은 표정', cap: '세상에서 제일 기쁜 얼굴!', pose: 'gift', ed: 'xmas' },
+    sebae: { name: '세배하기', cap: '두 손 모아 꾸벅 인사해요', pose: 'sebae', ed: 'ny' },
+    bok: { name: '복 받아라!', cap: '두 주먹 불끈, 새해 기운 가득', pose: 'bok', ed: 'ny' },
+    yut: { name: '윷 던지기', cap: '윷을 던지는 척! 모가 나와라', icon: '🪵', ed: 'ny' },
+    tteok: { name: '떡국 냠냠', cap: '떡국을 맛있게 먹는 척해요', icon: '🥣', ed: 'ny' },
+    kiss: { name: '손 키스', cap: '카메라에 쪽! 하고 날려요', icon: '💋', ed: 'val' },
+    choco: { name: '초콜릿 건네기', cap: '수줍게 초콜릿을 내밀어요', icon: '🍫', ed: 'val' },
+    cap: { name: '학사모 던지기', cap: '모자를 하늘로 던지는 척!', icon: '🎓', ed: 'grad' },
+    diploma: { name: '졸업장 자랑', cap: '두 손으로 자랑스럽게 들어요', icon: '📜', ed: 'grad' },
+    candle: { name: '촛불 후~', cap: '생일 초를 부는 척해요', icon: '🎂', ed: 'bday' },
+    party: { name: '폭죽 팡!', cap: '손으로 폭죽을 터뜨려요', icon: '🎉', ed: 'bday' }
+  };
+  const edNow = () => { const e = MC.state && MC.state.edition; return typeof e === 'string' ? e : 'xmas'; };
+  function missions(ed) {
+    ed = ed || edNow();
+    return Object.keys(MISSIONS).filter((k) => !MISSIONS[k].ed || MISSIONS[k].ed === ed);
+  }
+  let mshuf = null;
+  // per session: the edition's own missions first (shuffled, at most two), then the shuffled rest; every cut different
+  function missionFor(n) {
+    const ed = edNow();
+    if (!mshuf || mshuf.ed !== ed) {
+      const eds = shuffle(missions(ed).filter((k) => MISSIONS[k].ed)), own = eds.slice(0, 2);
+      const rest = shuffle(missions(ed).filter((k) => !MISSIONS[k].ed)), cut = Math.max(0, 8 - own.length);
+      mshuf = shuffle(own.concat(rest.slice(0, cut))).concat(shuffle(rest.slice(cut).concat(eds.slice(2))));
+      mshuf.ed = ed;
+    }
+    const id = mshuf[(Math.max(1, n | 0) - 1) % mshuf.length];
+    return { id, ...MISSIONS[id] };
+  }
+  const M = { rec: [], done: new Set() };   // rec[shotIndex] = mission id (this session), done = shot indexes marked 성공
+  function setMission(v) { P.mission = !!v; save(); syncUI(); update(); }
+  function setSticker(v) { P.stick = !!v; save(); syncUI(); try { if (onScreen('s-edit')) MC.render(); } catch (e) { /* ignore */ } }
+  function results() {
+    const ids = M.rec.map((x) => x || null);
+    const total = ids.filter(Boolean).length;
+    return { total, done: [...M.done].filter((i) => ids[i]).length, ids };
+  }
+  function markDone(i, v) {
+    if (!M.rec[i]) return false;
+    if (v == null) v = !M.done.has(i);
+    if (v) M.done.add(i); else M.done.delete(i);
+    renderMissionBox();
+    try { if (P.stick && onScreen('s-edit')) MC.render(); } catch (e) { /* ignore */ }
+    return true;
+  }
+  function missionIcon(m) { return m.pose && POSES[m.pose] ? svg(m.pose) : `<span class="mcp-emo" aria-hidden="true">${m.icon || '🎯'}</span>`; }
 
   let shuffled = null;
   function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -114,11 +191,25 @@
   function hide() { if (card && !card.hidden) card.hidden = true; shownKey = ''; }
   function update() {
     const cnt = $('#count');
-    const active = P.on && onScreen('s-cam') && !!cnt && String(cnt.textContent || '').trim() !== '';
+    const active = (P.on || P.mission) && onScreen('s-cam') && !!cnt && String(cnt.textContent || '').trim() !== '';
     if (!active) { hide(); return; }
     const c = ensureCard(); if (!c) return;
-    const n = shotNo(), pose = forShot(n), key = n + ':' + pose.id;
     c.classList.toggle('demo', !!(MC.state && MC.state.demo));
+    const n = shotNo();
+    if (P.mission) {   // 포즈 미션 game: wins over the pose guide when both are on
+      const m = missionFor(n), key = 'm' + n + ':' + m.id;
+      M.rec[n - 1] = m.id;
+      if (key === shownKey && !c.hidden) return;
+      shownKey = key;
+      c.classList.add('mission');
+      c.innerHTML = `<span class="n">${n}번 컷 미션</span>${missionIcon(m)}<b>${m.name}</b><small>${m.cap}</small>`;
+      c.hidden = false;
+      if (!reduceMotion()) { c.classList.remove('in'); void c.offsetWidth; c.classList.add('in'); }
+      if (live) live.textContent = `${n}번 컷 미션: ${m.name}. ${m.cap}`;
+      return;
+    }
+    c.classList.remove('mission');
+    const pose = forShot(n), key = n + ':' + pose.id;
     if (key === shownKey && !c.hidden) return;
     shownKey = key;
     c.innerHTML = `<span class="n">${n}번 컷 포즈</span>${svg(pose.id)}<b>${pose.name}</b><small>${pose.cap}</small>`;
@@ -128,7 +219,72 @@
   }
   MC.hooks.onShow.push((id) => { if (id !== 's-cam') hide(); });
   MC.hooks.afterShot.push(() => hide());
-  MC.hooks.onReset.push(() => { shuffled = null; hide(); });
+  MC.hooks.onReset.push(() => { shuffled = null; mshuf = null; M.rec = []; M.done = new Set(); hide(); renderMissionBox(); });
+
+  /* ---------------- 포즈 미션: editor result box + optional names on the photos ---------------- */
+  let mbox = null;
+  function cheer(d, t) {
+    if (!t) return '';
+    if (d === t) return '완벽해요! 포즈 장인 인정 👑';
+    if (d / t >= 0.75) return '거의 다 성공! 👏';
+    if (d / t >= 0.4) return '좋아요, 웃음 가득 😆';
+    if (d > 0) return '시작이 반이에요 😉';
+    return '성공한 컷을 눌러 표시해요';
+  }
+  function renderMissionBox() {
+    const slot = $('#slotEdit');
+    const r = results();
+    const show = !!slot && r.total > 0 && !document.body.classList.contains('mc-framegen');
+    if (!show) { if (mbox) { mbox.remove(); mbox = null; } return; }
+    if (!mbox) {
+      mbox = el('div', { class: 'mcp-mbox', role: 'group', 'aria-labelledby': 'mcpMboxT' });
+      slot.appendChild(mbox);
+    } else if (mbox.parentNode !== slot) slot.appendChild(mbox);
+    const sel = (MC.state && MC.state.selected) || [];
+    mbox.innerHTML = '';
+    const badge = el('div', { class: 'mcp-badge' + (r.done === r.total ? ' all' : ''), role: 'status', 'aria-live': 'polite' }, [
+      el('b', { id: 'mcpMboxT', text: `🎯 미션 성공 ${r.done}/${r.total}` }), el('span', { text: cheer(r.done, r.total) })]);
+    const list = el('div', { class: 'mcp-mlist' });
+    r.ids.forEach((id, i) => {
+      if (!id) return;
+      const m = MISSIONS[id]; if (!m) return;
+      const on = M.done.has(i), inPhoto = sel.includes(i);
+      const b = el('button', { type: 'button', class: 'mcp-mchip' + (on ? ' on' : '') + (inPhoto ? ' sel' : ''), 'aria-pressed': on ? 'true' : 'false',
+        'aria-label': `${i + 1}번 컷 ${m.name}${inPhoto ? ', 사진에 들어간 컷' : ''}: ${on ? '성공' : '아직'}` },
+      [el('span', { class: 'k', text: on ? '✓' : String(i + 1) }), document.createTextNode(m.name)]);
+      b.addEventListener('click', () => markDone(i));
+      list.appendChild(b);
+    });
+    const stk = el('input', { type: 'checkbox', id: 'mcpStick' }); stk.checked = !!P.stick;
+    stk.addEventListener('change', () => { setSticker(stk.checked); toast(P.stick ? '사진에 미션 이름을 넣었어요' : '사진에서 미션 이름을 뺐어요'); });
+    mbox.append(badge, list, el('label', { class: 'check mcp-stick' }, [stk, document.createTextNode(' 사진에 미션 이름 넣기')]));
+  }
+  MC.hooks.onEditor.push(() => renderMissionBox());
+  MC.hooks.onShow.push((id) => { if (id === 's-edit') renderMissionBox(); });
+  function rr(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  if (Array.isArray(MC.hooks.layer)) MC.hooks.layer.push((ctx, L, cfg, o) => {
+    if (!P.stick || (o && o.stage !== 'photos') || !L || !Array.isArray(L.slots)) return;
+    if (!M.rec.some(Boolean) || document.body.classList.contains('mc-framegen') || !onScreen('s-edit')) return;
+    const c = ctx.canvas;
+    if (c && c.isConnected && c.id !== 'out') return;   // the editor canvas and export canvases only, not tiles/previews
+    const sel = (MC.state && MC.state.selected) || [];
+    L.slots.forEach((s, i) => {
+      const id = M.rec[sel[i]], m = id && MISSIONS[id]; if (!m || !s) return;
+      const fs = Math.max(10, Math.min(s.w, s.h) * 0.075), pad = fs * 0.55;
+      const text = (M.done.has(sel[i]) ? '✓ ' : '') + m.name;
+      ctx.save();
+      ctx.font = `600 ${fs}px 'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif`;
+      ctx.textBaseline = 'middle';
+      let w = 0; try { w = ctx.measureText(text).width; } catch (e) { w = text.length * fs; }
+      const bw = w + pad * 2, bh = fs * 1.7, x = s.x + fs * 0.6, y = s.y + s.h - bh - fs * 0.6;
+      ctx.fillStyle = 'rgba(6,10,28,.62)'; rr(ctx, x, y, bw, bh, bh / 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.fillText(text, x + pad, y + bh / 2 + fs * 0.04);
+      ctx.restore();
+    });
+  });
 
   /* ---------------- settings UI ---------------- */
   const CSS = `
@@ -150,6 +306,26 @@
   .mcp-grid li.ed{border-color:rgba(242,193,78,.4)}
   @media (max-width:560px){.mcp-card small{display:none}.mcp-card{padding:6px 6px 8px}.mcp-card b{font-size:13px}}
   @media (prefers-reduced-motion:reduce){.mcp-card.in{animation:none}}
+  .mcp-card.mission{border-color:rgba(242,193,78,.55)}
+  .mcp-card .mcp-emo{display:block;font-size:clamp(34px,7vw,58px);line-height:1.15;margin:4px 0 2px}
+  .mcp-mbox{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--mc-border);border-radius:var(--mc-r-md);background:var(--mc-surface);text-align:left}
+  .mcp-badge{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+  .mcp-badge b{font-size:var(--mc-fs-lg);font-weight:700;color:var(--mc-gold)}
+  .mcp-badge span{font-size:var(--mc-fs-sm);color:var(--mc-muted)}
+  .mcp-badge.all b{animation:mcpPop .5s var(--mc-ease,ease-out)}
+  @keyframes mcpPop{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
+  .mcp-mlist{display:flex;flex-wrap:wrap;gap:6px}
+  .mcp-mchip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px 6px 6px;border-radius:var(--mc-r-pill);border:1px solid var(--mc-border);background:var(--mc-sunken);color:var(--mc-text);font-size:var(--mc-fs-sm);cursor:pointer;word-break:keep-all}
+  .mcp-mchip .k{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.1);font-size:12px;font-weight:600}
+  .mcp-mchip.sel{border-color:var(--mc-border-strong)}
+  .mcp-mchip.on{border-color:var(--mc-gold);background:var(--mc-sel-bg);color:var(--mc-gold)}
+  .mcp-mchip.on .k{background:var(--mc-gold);color:var(--mc-on-gold,#2a1d00)}
+  .mcp-mchip:focus-visible{outline:2px solid var(--mc-focus);outline-offset:2px}
+  .mcp-stick{margin:0}
+  .mcp-mgrid{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px;padding:0;list-style:none}
+  .mcp-mgrid li{padding:4px 10px;border-radius:var(--mc-r-pill);background:var(--mc-sunken);border:1px solid var(--mc-border);font-size:12px;color:var(--mc-text)}
+  .mcp-mgrid li.ed{border-color:rgba(242,193,78,.4)}
+  @media (prefers-reduced-motion:reduce){.mcp-badge.all b{animation:none}}
   @media print{.mcp-card{display:none!important}}`;
 
   const checks = [], segs = [];
@@ -192,8 +368,19 @@
     });
     grid.setAttribute('aria-label', '포즈 목록: ' + ids.map((k) => POSES[k].name).join(', '));
   }
+  const mchecks = [];
+  let mgrid = null;
+  function drawMissionGrid() {
+    if (!mgrid) return;
+    mgrid.innerHTML = '';
+    const ids = missions();
+    ids.forEach((id) => { const m = MISSIONS[id]; mgrid.appendChild(el('li', { class: m.ed ? 'ed' : '', text: (m.icon && !m.pose ? m.icon + ' ' : '') + m.name })); });
+    mgrid.setAttribute('aria-label', '미션 목록: ' + ids.map((k) => MISSIONS[k].name).join(', '));
+  }
   function syncUI() {
     checks.forEach((c) => { c.checked = P.on; });
+    mchecks.forEach((c) => { c.checked = P.mission; });
+    drawMissionGrid();
     segs.forEach((s) => s.querySelectorAll('button').forEach((b) => { const on = b.dataset.v === P.order; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }));
     drawGrid();
     if (homeCard && homeCard.update) try { homeCard.update({ desc: homeDesc() }); } catch (e) { /* ignore */ }
@@ -208,7 +395,7 @@
     return c;
   }
   let homeCard = null;
-  function homeDesc() { return P.on ? '켜져 있어요 · 카운트다운 동안 포즈를 알려 줘요' : '컷마다 포즈를 알려 줘서 덜 어색해요'; }
+  function homeDesc() { return P.mission ? '켜져 있어요 · 눌러서 설정을 바꿔요' : '컷마다 깜짝 미션! 놀이처럼 찍어요'; }
 
   MC.onReady(() => {
     const st = document.createElement('style'); st.id = 'mcp-css'; st.textContent = CSS;
@@ -233,10 +420,33 @@
       grid,
       el('div', { class: 'small', text: '금색 테두리는 지금 에디션에만 있는 포즈예요.' })
     ]));
-    // No home card: 포즈 가이드 is switched in 설정 > 촬영.
+    // 포즈 미션 게임: its own card in 설정 > 촬영, and a card in 함께 > 더 즐기기 (the home stays clean).
+    const mi = el('input', { type: 'checkbox', id: 'mcpMisChk' }); mi.checked = P.mission;
+    mi.addEventListener('change', () => { setMission(mi.checked); toast(P.mission ? '포즈 미션을 켰어요! 컷마다 미션이 나와요' : '포즈 미션을 껐어요'); });
+    mchecks.push(mi);
+    mgrid = el('ul', { class: 'mcp-mgrid', role: 'img' });
+    addShootOption('포즈 미션 게임', el('div', null, [
+      el('label', { class: 'check' }, [mi, document.createTextNode(' 컷마다 무작위 미션을 내 줘요')]),
+      el('div', { class: 'small', text: '카운트다운 동안 화면 오른쪽 위에 미션이 나와요. 켜 두면 포즈 가이드 대신 보여요. 꾸미기 화면에서 성공한 컷을 눌러 점수를 매겨요.' }),
+      mgrid,
+      el('div', { class: 'small', text: '금색 테두리는 지금 에디션에만 있는 미션이에요.' })
+    ]));
+    try {
+      if (MC.shell && typeof MC.shell.addHomeCard === 'function') {
+        homeCard = MC.shell.addHomeCard({ id: 'posemission', icon: '🎯', title: '포즈 미션 게임', desc: homeDesc(), tab: 'together', group: 'more', order: 30,
+          onClick: () => {
+            if (!P.mission) { setMission(true); toast('포즈 미션을 켰어요! 촬영을 시작해 보세요'); try { MC.shell.go('shoot'); } catch (e) { /* ignore */ } }
+            else { try { MC.shell.go('settings', { pane: 'shoot' }); } catch (e) { /* ignore */ } }
+          } });
+      }
+    } catch (e) { console.warn(e); }
     syncUI();
   });
   MC.hooks.onShow.push((id) => { if (id === 's-shootopts' || id === 's-settings') drawGrid(); });
 
-  MC.pose = { on: () => P.on, setOn, order: () => P.order, setOrder, list, forShot, svg, _t: { update, POSES, SEQ } };
+  MC.pose = {
+    on: () => P.on, setOn, order: () => P.order, setOrder, list, forShot, svg,
+    mission: () => P.mission, setMission, missions, missionFor, results, markDone, sticker: () => P.stick, setSticker,
+    _t: { update, POSES, SEQ, MISSIONS, M, renderMissionBox }
+  };
 })();

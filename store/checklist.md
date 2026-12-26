@@ -5,14 +5,14 @@
 ## 0. 먼저 정할 것
 - [ ] **어디 거주자로 등록할지** (한국 / 미국). 세금 양식, 한국 준수 정보(사업자등록번호), 수익 신고가 이걸로 갈려요.
 - [ ] **개인 계정**으로 갈지 (권장, D-U-N-S 불필요) / 사업자(법인)로 갈지.
-- [ ] 가격 3개: 7일 행사 패스, Premium 월간, 연간 → `store/*.md`의 `{{PRICE_…}}` 채우기.
+- [x] 가격 (2026-12-26 결정): 베이직 ₩9,900 / $9.99 · 행사 ₩12,900 / $12.99 · 프로 ₩15,000 / $14.99 (7일, 자동 갱신 없음) · 내 프레임 1개 ₩4,900 / $4.99. 바꿀 때는 `js/config.js`의 `PRICES`와 스토어 가격을 같이 고쳐요.
 - [ ] Bundle ID / 패키지 이름 확정 (제안 `io.github.shrlak.momentcut`). 올린 뒤에는 못 바꿔요.
 - [ ] 지원용 이메일 하나 만들기 → `{{CONTACT_EMAIL}}`, 이름 → `{{DEVELOPER_NAME}}`.
 - [ ] "Moment Cut" 상표 충돌 확인 (특허청 KIPRIS, 미국 USPTO 검색) `[권장, 법률 자문 아님]`.
 
 ## 1. 웹 페이지 마무리 (30분)
 - [ ] `privacy.html`, `terms.html`, `support.html`의 `{{DEVELOPER_NAME}}`, `{{CONTACT_EMAIL}}` 바꾸기 (시행일 2027-01-01도 실제 날짜로).
-- [ ] GitHub Pages에 올리고 세 주소가 열리는지 확인: https://shrlak.github.io/momentcut/privacy.html · /terms.html · /support.html
+- [ ] GitHub Pages에 올리고 네 주소가 열리는지 확인: https://shrlak.github.io/momentcut/privacy.html · /terms.html · /support.html · /pricing.html
 
 ## 2. Apple Developer Program 가입 — **US$99/년 (현지 통화로 청구)**
 - [ ] Apple 계정에 이중 인증 켜기, 법적 성인 나이일 것.
@@ -35,9 +35,9 @@ Source: https://developer.apple.com/help/account/membership/program-enrollment/ 
 ## 4. 앱·상품 만들기 (2–3시간)
 - [ ] Certificates, Identifiers & Profiles에서 Bundle ID 등록 (In-App Purchase 기능 켜기).
 - [ ] App Store Connect에 앱 생성 (기본 언어 한국어, SKU `momentcut-ios-001`).
-- [ ] 구독 그룹 `Moment Cut Premium` + `pro_monthly`, `pro_yearly` / 비갱신 구독 `event_pass_7d` 만들기 → 이름·설명은 `store/app-store.md` 6절.
+- [ ] 비갱신 구독 `pass_basic_7d`, `pass_event_7d`, `pass_pro_7d` + 소모성 `custom_frame` 만들기 (구독 그룹 없음) → 이름·설명·가격은 `store/app-store.md` 6절.
 - [ ] 각 상품의 심사용 스크린샷(페이월 화면) 업로드.
-- [ ] RevenueCat: 프로젝트 만들고 iOS 앱 연결 (App Store Connect의 In-App Purchase Key 업로드), 엔타이틀먼트 `pro`, Offering 구성. **비갱신 7일권은 RevenueCat이 만료를 안 붙여요 → 앱에서 구매일+7일 처리** (billing 담당에게 확인). RevenueCat 요금: 월 매출 일정 금액까지 무료 `[금액 미확인 — revenuecat.com/pricing 확인]`.
+- [ ] RevenueCat: 프로젝트 만들고 iOS 앱 연결 (App Store Connect의 In-App Purchase Key 업로드), 엔타이틀먼트 `basic`·`event`·`pro`(선택), `default` Offering에 상품 4개. **비갱신 7일권은 RevenueCat이 만료를 안 붙여요 → 앱(js/billing.js)이 구매일+7일로 처리해요** (이미 구현). RevenueCat 요금: 월 매출 일정 금액까지 무료 `[금액 미확인 — revenuecat.com/pricing 확인]`.
 - [ ] Users and Access › Sandbox에서 샌드박스 테스터 계정 만들기.
 
 ## 5. 빌드·테스트 (네이티브 셸 담당과)
@@ -72,7 +72,7 @@ Source: https://support.google.com/googleplay/android-developer/answer/6112435?h
 - [ ] 앱 만들기 (기본 언어 한국어, 앱, 무료).
 - [ ] AAB 빌드 (`targetSdk 36` 이상 — "Starting August 31 2026… must target Android 16 (API level 36)"). Source: https://developer.android.com/google/play/requirements/target-sdk
 - [ ] **내부 테스트**에 첫 빌드 업로드 (결제 권한 포함 빌드가 있어야 상품을 만들 수 있어요 `[일반 지식]`).
-- [ ] 상품: `event_pass_7d`(정기 결제, 선불 1주), `pro`(월간·연간 기본 요금제) — `store/google-play.md` 5절.
+- [ ] 상품: 일회성 `pass_basic_7d`, `pass_event_7d`, `pass_pro_7d`, `custom_frame` — `store/google-play.md` 5절.
 - [ ] RevenueCat에 Play 앱 연결 (Google Cloud 서비스 계정 키, 권한 반영까지 최대 하루 이상 걸릴 수 있음 `[미확인]`).
 - [ ] 라이선스 테스트 계정 등록 → 실제 청구 없이 구매 테스트.
 - [ ] 앱 콘텐츠 선언: 개인정보처리방침 URL, 앱 액세스, 광고 없음, IARC 설문, 타겟층(13세 이상), 데이터 보안 — `store/google-play.md` 3절.

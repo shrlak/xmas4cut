@@ -13,6 +13,9 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const S = () => MC.state;
 const byId = (id) => document.querySelector('#' + id);
 const NSHOTS = () => MC.SHOTS || 8;
+// 단체 모드 (core): photos per frame (4 / 6 / 9); a saved session may hold up to the largest plan (12 shots)
+const NPICK = () => { try { return typeof MC.photoCount === 'function' ? MC.photoCount() : 4 } catch (e) { return 4 } };
+const MAXSHOTS = () => { const p = MC.SHOT_PLAN; return Math.max(NSHOTS(), ...(p && typeof p === 'object' ? Object.values(p).filter((v) => Number.isInteger(v) && v > 0 && v <= 40) : [])) };
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -370,7 +373,7 @@ function readRecovery() {
   return tx('readonly', (s) => {
     const o = { meta: null, blobs: [] };
     const rm = s.get('meta'); rm.onsuccess = () => { o.meta = rm.result || null };
-    for (let i = 0; i < NSHOTS(); i++) { const r = s.get('shot:' + i); r.onsuccess = () => { o.blobs[i] = r.result || null } }
+    for (let i = 0; i < MAXSHOTS(); i++) { const r = s.get('shot:' + i); r.onsuccess = () => { o.blobs[i] = r.result || null } }
     return o;
   });
 }
@@ -397,7 +400,7 @@ MC.hooks.onShow.push((id) => {
   }
   if (cont) {
     if (id === 's-select' && S().shots.length < NSHOTS()) Promise.resolve().then(nextCont);
-    else if (id === 's-select') { cont = false; toast(NSHOTS() + '장을 다 찍었어요. 4장을 골라요') }
+    else if (id === 's-select') { cont = false; toast(NSHOTS() + '장을 다 찍었어요. ' + NPICK() + '장을 골라요') }
     else if (id !== 's-cam') cont = false;
   }
 });
@@ -432,14 +435,15 @@ async function restore(data) {
   }
   st.bgImg = null; st.retake = -1; st.videoBlob = null;
   st.shots = canvases;
-  for (let i = 0; i < NSHOTS(); i++) { try { MC.clearCacheFor(i) } catch (e) {} }
-  st.selected = (Array.isArray(m.selected) ? m.selected : []).filter((i) => Number.isInteger(i) && i < n).slice(0, 4);
+  if (typeof MC.isLayout === 'function' && !MC.isLayout(st.cfg.layout)) st.cfg.layout = 'strip';
+  for (let i = 0; i < Math.max(n, NSHOTS()); i++) { try { MC.clearCacheFor(i) } catch (e) {} }
+  st.selected = (Array.isArray(m.selected) ? m.selected : []).filter((i) => Number.isInteger(i) && i < n).slice(0, NPICK());
   st.stickers = Array.isArray(m.stickers) ? m.stickers : []; st.history = []; st.active = -1;
   hasData = true; restored = true;
   try { MC.markAll(); MC.buildTiles(); MC.renderThumbs(); MC.savePrefs() } catch (e) {}
-  if (n >= 4) {
+  if (n >= NPICK()) {
     MC.goSelect();
-    toast(n < NSHOTS() ? `${n}장을 불러왔어요. 4장을 골라요` : '찍던 사진을 불러왔어요');
+    toast(n < NSHOTS() ? `${n}장을 불러왔어요. ${NPICK()}장을 골라요` : '찍던 사진을 불러왔어요');
   } else {
     cont = true; nextCont();
     toast(`${n}장을 불러왔어요. 이어서 찍어요`);

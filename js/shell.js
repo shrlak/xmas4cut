@@ -390,9 +390,13 @@
     try { MC.stopCamera(); } catch (e) { /* ignore */ }
   }
 
+  // 단체 모드 (core): photos in the frame (4 / 6 / 9), shots per session (8 / 10 / 12), layout names (세로 … 9컷 사각형)
+  function nPhotos() { try { return typeof MC.photoCount === 'function' ? MC.photoCount() : 4; } catch (e) { return 4; } }
+  function nShots() { try { return typeof MC.shotCount === 'function' ? MC.shotCount() : 8; } catch (e) { return 8; } }
+  function layName(id) { try { if (typeof MC.layoutName === 'function') return MC.layoutName(id); } catch (e) { /* ignore */ } return { strip: '세로', wide: '가로', square: '사각형' }[id] || ''; }
   function goShoot() {
     const st = MC.state;
-    const has4 = st.selected && st.selected.length === 4 && st.selected.every((i) => st.shots[i]);
+    const has4 = st.selected && st.selected.length === nPhotos() && st.selected.every((i) => st.shots[i]);
     const t = lastShoot;
     if (t === 's-edit' && has4) return MC.goEditor();
     if ((t === 's-edit' || t === 's-select') && st.shots.length) return MC.goSelect();
@@ -490,7 +494,7 @@
     st.stickers = n ? saved.stickers : [];
     st.history = n ? saved.history : [];
     st.active = -1;
-    try { if (st.selected.length === 4) MC.refreshPreviews(); } catch (e) { /* ignore */ }
+    try { if (st.selected.length === nPhotos()) MC.refreshPreviews(); } catch (e) { /* ignore */ }
     const on = $('#tabs button.on');
     if (on && (on.dataset.t === 'make' || on.dataset.t === 'mine')) { const f = $('#tabs button[data-t="frame"]'); if (f) f.click(); }
   }
@@ -525,7 +529,8 @@
 
   function buildOptions() {
     const T = [['0', '수동'], ['3', '3초'], ['5', '5초'], ['10', '10초']];
-    const LAY = [['strip', '세로'], ['wide', '가로'], ['square', '사각형']];
+    const LAY = Array.isArray(MC.LAYOUTS) ? MC.LAYOUTS.map((l) => [l.id, l.name]) : [['strip', '세로'], ['wide', '가로'], ['square', '사각형']];
+    const CNT = (MC.PHOTO_COUNTS || []).map((n) => [String(n), n + '컷']);
     const seg = (id, label, items) => h('div', { class: 'seg', id, role: 'group', 'aria-label': label }, items.map(([v, t]) => h('button', { type: 'button', 'data-v': v, text: t })));
     const chk = (id, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', id }), ' ' + label);
     const body = paneBody('shoot'); if (!body) return;
@@ -540,6 +545,7 @@
             h('div', { class: 'mcs-card' }, h('h3', { text: '카메라' }),
               chk('mcsMirror', '거울처럼 좌우반전'), chk('mcsGuide', '구도 안내선'), chk('mcsSound', '카운트다운 소리')),
             h('div', { id: 'mcsOptMore' }),
+            CNT.length ? h('div', { class: 'mcs-card' }, h('h3', { text: '사진 수' }), seg('mcsCount', '사진 수', CNT), h('div', { class: 'small', id: 'mcsCountHint' })) : null,
             h('div', { class: 'mcs-card' }, h('h3', { text: '기본 모양' }), seg('mcsLayout', '기본 모양', LAY)),
             h('div', { class: 'mcs-card' }, h('h3', { text: '기본 프레임 테마' }), h('div', { class: 'tiles', id: 'mcsThemes' }),
               h('div', { class: 'small', text: '촬영 전 프레임 화면과 꾸미기 화면에서도 바꿀 수 있어요.' })),
@@ -550,6 +556,7 @@
     $$('#mcsTimer button').forEach((b) => b.addEventListener('click', () => { clickCore(`#timerSeg button[data-v="${b.dataset.v}"]`); syncOptions(); }));
     $$('#mcsFilter button').forEach((b) => b.addEventListener('click', () => { clickCore(`#camFilterSeg button[data-v="${b.dataset.v}"]`); syncOptions(); }));
     $$('#mcsLayout button').forEach((b) => b.addEventListener('click', () => { clickCore(`#preLayoutSeg button[data-v="${b.dataset.v}"]`); themesKey = ''; syncOptions(); }));
+    $$('#mcsCount button').forEach((b) => b.addEventListener('click', () => { clickCore(`#preCountSeg button[data-v="${b.dataset.v}"]`); themesKey = ''; syncOptions(); }));
     [['mcsMirror', 'mirrorChk'], ['mcsGuide', 'guideChk'], ['mcsSound', 'soundChk']].forEach(([mine, core]) =>
       $('#' + mine).addEventListener('change', (e) => { setCheck(core, e.target.checked); syncOptions(); }));
   }
@@ -581,14 +588,16 @@
     if (!screens.options) return;
     const st = MC.state;
     const mark = (sel, v) => $$(sel + ' button').forEach((b) => { const on = b.dataset.v === String(v); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
-    mark('#mcsTimer', st.timer); mark('#mcsFilter', st.cfg.filter); mark('#mcsLayout', st.cfg.layout);
+    mark('#mcsTimer', st.timer); mark('#mcsFilter', st.cfg.filter); mark('#mcsLayout', st.cfg.layout); mark('#mcsCount', nPhotos());
+    $$('#mcsLayout button').forEach((b) => { try { if (typeof MC.photoCount === 'function') b.hidden = MC.photoCount(b.dataset.v) !== nPhotos(); } catch (e) { /* ignore */ } });
+    const ch = $('#mcsCountHint'); if (ch) ch.textContent = nPhotos() === 4 ? `${nShots()}장을 찍고 마음에 드는 4장을 골라요.` : `${nShots()}장을 찍고 ${nPhotos()}장을 골라요. 사람이 많은 모임에 좋아요.`;
     $('#mcsMirror').checked = !!st.mirror; $('#mcsGuide').checked = !!st.guide; $('#mcsSound').checked = !!st.sound;
-    $('#mcsTimerHint').textContent = st.timer === 0 ? '수동: 화면을 누르거나 Space를 누를 때마다 한 장씩 찍어요.' : `${st.timer}초마다 한 장씩, 8장을 이어서 찍어요.`;
+    $('#mcsTimerHint').textContent = st.timer === 0 ? '수동: 화면을 누르거나 Space를 누를 때마다 한 장씩 찍어요.' : `${st.timer}초마다 한 장씩, ${nShots()}장을 이어서 찍어요.`;
     buildThemes();
     const c = $('#mcsOptPrev');
     try { MC.compose(c, st.cfg, [], { scale: st.cfg.layout === 'strip' ? 0.45 : 0.32, bgImg: st.bgImg }); c.className = st.cfg.layout; } catch (e) { /* ignore */ }
     const P = (MC.PRESETS || []).find((p) => p.id === st.cfg.preset);
-    $('#mcsOptPrevTxt').textContent = `${edName(st.edition)} · ${{ strip: '세로', wide: '가로', square: '사각형' }[st.cfg.layout] || ''}${P ? ' · ' + P.name : ' · 내가 꾸민 프레임'}`;
+    $('#mcsOptPrevTxt').textContent = `${edName(st.edition)} · ${layName(st.cfg.layout)}${P ? ' · ' + P.name : ' · 내가 꾸민 프레임'}`;
   }
 
   /* ================= 갤러리 (s-library) ================= */
@@ -692,6 +701,15 @@
     await L().remove([...sel]); sel.clear(); selecting = false; toast(`${n}장을 지웠어요`); refreshLibrary();
   }
 
+  // Extra buttons in the photo viewer bar (MC.shell.addViewerAction): [{id, label, onClick(item, blob)}]
+  const viewerActions = [];
+  function addViewerAction(a) {
+    if (!a || !a.id || typeof a.onClick !== 'function') return null;
+    const i = viewerActions.findIndex((x) => x.id === a.id);
+    if (i >= 0) viewerActions.splice(i, 1);
+    viewerActions.push({ id: String(a.id), label: String(a.label || a.id), onClick: a.onClick });
+    return { remove() { const k = viewerActions.findIndex((x) => x.id === a.id); if (k >= 0) viewerActions.splice(k, 1); } };
+  }
   const canShareFiles = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'], { type: 'image/jpeg' })], 'x.jpg', { type: 'image/jpeg' })] })); } catch (e) { return false; } };
   const fileNameOf = (it) => { const d = new Date(it.ts), p = (n) => String(n).padStart(2, '0'); return `momentcut-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${/png/.test(it.type) ? 'png' : 'jpg'}`; };
   function openViewer(i, from) {
@@ -707,7 +725,10 @@
     const prev = h('button', { class: 'mcs-nav prev', type: 'button', 'aria-label': '이전 사진', text: '‹' });
     const next = h('button', { class: 'mcs-nav next', type: 'button', 'aria-label': '다음 사진', text: '›' });
     const wrap = h('div', { class: 'modal mcs-view', role: 'dialog', 'aria-modal': 'true', 'aria-label': '사진 크게 보기' },
-      btnX, prev, next, h('div', { class: 'mcs-vimg' }, img), h('div', { class: 'mcs-vbar' }, date, btnSave, btnShare, btnDel));
+      btnX, prev, next, h('div', { class: 'mcs-vimg' }, img), h('div', { class: 'mcs-vbar' }, date, btnSave, btnShare,
+        viewerActions.map((a) => h('button', { class: 'secondary', type: 'button', 'data-va': a.id, text: a.label,
+          onclick: () => { if (viewer && viewer.item) { try { a.onClick(viewer.item, viewer.blob); } catch (e) { console.warn('[shell] viewer action', e); } } } })),
+        btnDel));
     viewer = { wrap, i, url: '', blob: null, item: null, last };
     const show = async (k) => {
       if (!viewer) return;
@@ -778,7 +799,7 @@
   const extraSections = [];           // before the screen exists: [{title, node, opts, card}]
   const GROUPS = [['shoot', '촬영'], ['account', '계정'], ['photo', '사진'], ['device', '이 기기'], ['more', '더 보기']];
   // where a module's addSettingsSection(title) goes when it doesn't say
-  const KNOWN = { '사진 속 메시지': { group: 'photo', order: 10, icon: 'message' }, '행사 맞춤': { group: 'shoot', order: 40, icon: 'event' } };
+  const KNOWN = { '사진 속 메시지': { group: 'photo', order: 10, icon: 'message' }, '행사 맞춤': { group: 'shoot', order: 40, icon: 'event' }, '요금제': { group: 'account', order: 20, icon: 'pricing' } };
   const sic = (d) => svg(d);
   const RICONS = {
     options: ICONS.options,
@@ -791,6 +812,7 @@
     data: sic('<ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v5.5c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6.5"/><path d="M5 12v5.5c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V12"/>'),
     app: sic('<rect x="7" y="2.8" width="10" height="18.4" rx="2.2"/><path d="M10.5 18h3"/>'),
     info: sic('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2" stroke-width="2.4"/>'),
+    pricing: sic('<path d="M4 7.5h16v3a1.8 1.8 0 0 0 0 3.6v3H4v-3a1.8 1.8 0 0 0 0-3.6z"/><path d="M14.5 7.5v9.6" stroke-dasharray="1.6 1.6"/>'),
     more: sic('<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>')
   };
   const panes = new Map();            // id → {id, title, group, order, icon, value, when, draw, row, li, pane, body, action}
@@ -914,8 +936,7 @@
   }
 
   // values on the right of each row
-  const LAYN = { strip: '세로', wide: '가로', square: '사각형' };
-  function shootValue() { const st = MC.state || {}; return [st.timer === 0 ? '수동' : (st.timer || 5) + '초', LAYN[(st.cfg || {}).layout] || ''].filter(Boolean).join(' · '); }
+  function shootValue() { const st = MC.state || {}; return [st.timer === 0 ? '수동' : (st.timer || 5) + '초', layName((st.cfg || {}).layout)].filter(Boolean).join(' · '); }
   function accValue() {
     const B = MC.backend, A = MC.auth;
     if (!B || !B.configured || !A) return '준비 중';
@@ -964,6 +985,7 @@
     extraSections.splice(0).forEach((x) => mountSection(x));
     try { if (MC.backend && MC.backend.onUser) MC.backend.onUser(() => { if (onScreen('s-settings')) { drawAccount(); refreshRows(); } }); } catch (e) { /* ignore */ }
     try { if (MC.pwa && MC.pwa.onChange) MC.pwa.onChange(() => { if (onScreen('s-settings')) { drawApp(); refreshRows(); } }); } catch (e) { /* ignore */ }
+    try { if (MC.billing && MC.billing.onChange) MC.billing.onChange(() => refreshRows()); } catch (e) { /* ignore */ }   // 요금제 row value
   }
 
   // MC.shell.addSettingsSection(title, node, {group, icon, order}): a page of its own, or a card inside the page of the same title
@@ -1393,6 +1415,7 @@
     homeCards: () => Array.from(homeCards.values()).map((c) => ({ id: c.opts.id, title: c.opts.title, order: c.opts.order, tab: c.opts.tab, group: c.opts.group,
       visible: !!(c.el && !(c.li || c.el).hidden) })),
     saveFormat: () => prefs.saveFmt, setSaveFormat,
+    addViewerAction,
     addShootOption(title, node) {
       const c = h('div', { class: 'mcs-card', role: 'group', 'aria-label': String(title || '') }, h('h3', { text: String(title || '') }), node || null);
       extraOpts.push(c);

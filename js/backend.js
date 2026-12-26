@@ -10,7 +10,7 @@
 //   MC.backend.invoke(name, body)    → Promise<json>, throws MC.backend.BackendError {code, status, retryAfter}
 //   MC.getIceServers({force})        → Promise<RTCIceServer[]>  (Cloudflare TURN via the Worker, cached ~1 h)
 //   MC.rooms.available()             → boolean
-//   MC.rooms.create(kind)            → Promise<Room>  kind 'duo' | 'gallery'; Room {id, code, peerId, kind, expiresAt, renew(), close()}
+//   MC.rooms.create(kind)            → Promise<Room>  kind 'duo' | 'gallery' | 'remote'; Room {id, code, peerId, kind, expiresAt, renew(), close()}
 //   MC.rooms.join(code, kind)        → Promise<{peerId, kind, expiresAt}>
 // Error codes: not_configured, network, timeout, auth, rate_limited, not_found, room_full, entitlement_required,
 //              bad_request, server.
@@ -26,7 +26,7 @@
   const native = (() => { try { return !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform()); } catch (e) { return false; } })();
   const dbg = (...a) => { if (CFG.DEBUG) console.log('[backend]', ...a); };
   const now = () => Date.now();
-  const KINDS = ['duo', 'gallery'];
+  const KINDS = ['duo', 'gallery', 'remote'];
   // Calls the Worker also accepts without a session (event guests whose anonymous sign-up Firebase refused).
   const GUEST_OK = new Set(['turn-credentials', 'room-join', 'auth-redeem']);
 

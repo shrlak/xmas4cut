@@ -294,6 +294,9 @@ const get = (path, ip = '198.51.100.9') => worker.fetch(new Request('https://api
   ok(Math.abs(pass.expires_at - (Date.now() + 7 * 86400000)) < 60000, 'RevenueCat: event pass expires 7 days after purchase');
   r = await call('room-create', { action: 'create', kind: 'gallery' }, { token: buyer, e: enforced, ip: freshIp() });
   ok(r.status === 200, 'ENFORCE_ENTITLEMENTS=true: event pass → room created');
+  await hook({ event: { id: 'ev4', type: 'NON_RENEWING_PURCHASE', app_user_id: 'buyer1', entitlement_ids: ['pro'], product_id: 'pass_pro_7d', purchased_at_ms: Date.now() } }, env.REVENUECAT_WEBHOOK_SECRET);
+  const proPass = DB.raw.prepare("SELECT expires_at FROM entitlements WHERE entitlement='pro'").get();
+  ok(Math.abs(proPass.expires_at - (Date.now() + 7 * 86400000)) < 60000, 'RevenueCat: pass_pro_7d (new id) expires 7 days after purchase');
 }
 
 /* ================= OAuth broker ================= */

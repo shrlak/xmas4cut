@@ -118,6 +118,8 @@ export function errorResponse(req, env, e) {
   const extra = {};
   if (e.extra && e.extra.retryAfter) { body.retryAfter = e.extra.retryAfter; extra['Retry-After'] = String(e.extra.retryAfter); }
   if (e.extra && e.extra.maxBytes) body.maxBytes = e.extra.maxBytes;
+  if (e.extra && e.extra.need != null) body.need = e.extra.need;
+  if (e.extra && e.extra.limit != null) body.limit = e.extra.limit;
   return json(req, env, status, body, extra);
 }
 

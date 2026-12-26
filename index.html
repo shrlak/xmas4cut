@@ -483,6 +483,10 @@
   .st-row .nm b{font-weight:600}
   .st-empty{color:var(--mc-muted)}
   .st-badge{font-weight:600}
+  /* locked frames / stickers (js/billing.js; the lock opens the paywall) */
+  .mc-locked{position:relative}
+  .mc-lock{position:absolute;top:3px;right:3px;font-size:11px;line-height:1;background:rgba(10,12,28,.74);border-radius:999px;padding:3px 4px;pointer-events:none}
+  .mc-locked canvas{opacity:.82}
   /* paywall (hidden while ALL_FREE) */
   .mcpw{background:var(--mc-scrim)}
   .mcpw-card{background:linear-gradient(180deg,var(--mc-ink-2),var(--mc-elevated))!important;border-radius:var(--mc-r-xl)!important;box-shadow:var(--mc-shadow-3)}
@@ -562,6 +566,33 @@
     .edcard:hover,.edcard:focus-visible,#slotIntro > button:hover,.pick:hover,.preview-strips canvas:hover,#s-gallery .mcg-grid button:hover{transform:none}
     #snow{display:none}
   }
+  /* ---------- 단체 모드: 6컷 · 9컷 ---------- */
+  .seg button[hidden]{display:none}
+  .count-seg{margin-bottom:6px}
+  .count-seg button.dim{opacity:.45}
+  .count-hint{color:var(--mc-muted);font-size:var(--mc-fs-xs);line-height:1.5;margin:0 0 14px}
+  #framePrev.grid6{height:min(70vh,680px);width:auto}
+  #framePrev.grid6w{height:auto;width:min(48vw,700px)}
+  #framePrev.grid9{height:auto;width:min(40vw,560px)}
+  #out.grid6{height:min(80vh,780px);width:auto}
+  #out.grid6w{height:auto;width:min(50vw,720px)}
+  #out.grid9{height:auto;width:min(44vw,620px)}
+  .thumbs.many .t{width:64px;height:48px}
+  .pick-grid.many{grid-template-columns:repeat(var(--pc,4),minmax(0,1fr));gap:10px}
+  @media (max-width:900px){
+    #framePrev.grid6{height:auto;width:min(84vw,440px)}
+    #framePrev.grid6w,#framePrev.grid9{width:min(92vw,620px)}
+    #out.grid6{height:auto;width:min(90vw,460px)}
+    #out.grid6w,#out.grid9{width:min(92vw,620px)}
+    .pick-grid.many{grid-template-columns:repeat(3,minmax(0,1fr))}
+  }
+  @media (max-width:700px){
+    .thumbs.many{flex-wrap:wrap}
+    .thumbs.many .t{flex:0 0 calc((100% - (var(--tn,6) - 1) * 5px) / var(--tn,6));width:auto;height:auto;aspect-ratio:4/3}
+    .pick-grid.many{gap:8px}
+    .pick-grid.many .re{padding:6px 10px}
+    .pick-grid.many .re span{display:none}
+  }
 </style>
 </head>
 <body>
@@ -626,9 +657,14 @@
         <div class="side">
           <h2>어떤 프레임으로 찍을까요?</h2>
           <p class="lead">고른 프레임은 찍은 뒤 꾸미는 화면에서도 바꿀 수 있어요.</p>
+          <h3 id="preCountH">사진 수</h3>
+          <div class="seg count-seg" id="preCountSeg" role="group" aria-labelledby="preCountH">
+            <button data-v="4" class="on">4컷</button><button data-v="6">6컷</button><button data-v="9">9컷</button>
+          </div>
+          <p class="count-hint" id="preCountHint">8장을 찍고 마음에 드는 4장을 골라요</p>
           <h3>모양</h3>
           <div class="seg" id="preLayoutSeg">
-            <button data-v="strip" class="on">세로</button><button data-v="wide">가로</button><button data-v="square">사각형</button>
+            <button data-v="strip" class="on">세로</button><button data-v="wide">가로</button><button data-v="square">사각형</button><button data-v="grid6" hidden>세로</button><button data-v="grid6w" hidden>가로</button><button data-v="grid9" hidden>사각형</button>
           </div>
           <h3>프레임 테마</h3>
           <div class="tiles" id="prePresets"></div>
@@ -676,7 +712,7 @@
     <!-- 3. select -->
     <section class="screen" id="s-select">
       <div class="select-wrap">
-        <h2>네 장을 골라 주세요</h2>
+        <h2 id="selTitle">네 장을 골라 주세요</h2>
         <p class="sub" id="selSub">누른 순서대로 프레임에 들어가요 (0/4)</p>
         <div class="quick">
           <button id="qFirst">앞의 4장</button><button id="qRandom">🎲 랜덤 4장</button><button id="qClear">선택 지우기</button>
@@ -705,9 +741,14 @@
           <div class="tabbody">
             <div class="tab on" data-t="frame">
               <section>
+                <h3 id="countH">사진 수</h3>
+                <div class="seg count-seg" id="countSeg" role="group" aria-labelledby="countH">
+                  <button data-v="4" class="on">4컷</button><button data-v="6">6컷</button><button data-v="9">9컷</button>
+                </div>
+                <p class="count-hint" id="countHint">8장을 찍고 마음에 드는 4장을 골라요</p>
                 <h3>모양</h3>
                 <div class="seg" id="layoutSeg" style="margin-bottom:0">
-                  <button data-v="strip" class="on">세로</button><button data-v="wide">가로</button><button data-v="square">사각형</button>
+                  <button data-v="strip" class="on">세로</button><button data-v="wide">가로</button><button data-v="square">사각형</button><button data-v="grid6" hidden>세로</button><button data-v="grid6w" hidden>가로</button><button data-v="grid9" hidden>사각형</button>
                 </div>
               </section>
               <section>
@@ -829,7 +870,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 /* ================= data ================= */
 const SHOTS = 8;
 // Extension API for js/*.js modules. Hooks are optional; the core works without them.
-const MC=window.MC={hooks:{capture:null,recSource:null,afterShot:[],onShow:[],onReset:[],onEditor:[],compose:[],route:[],layer:[],files:[]},
+const MC=window.MC={hooks:{capture:null,recSource:null,afterShot:[],onShow:[],onReset:[],onEditor:[],compose:[],route:[],layer:[],files:[],photo:[]},
   PUBLIC_URL:'https://shrlak.github.io/momentcut/',
   entitled:async()=>true,requirePro:async()=>true,
   _ready:false,_readyCbs:[],onReady(fn){if(this._ready){try{fn()}catch(e){console.warn(e)}}else this._readyCbs.push(fn)},
@@ -843,6 +884,11 @@ const FILTERS=[
   {id:'winter',name:'겨울빛',p:{b:8,c:1.04,s:0.9,rm:0.94,gm:1.0,bm:1.1,lift:6},css:'saturate(.9) hue-rotate(8deg) brightness(1.05)'},
   {id:'film',name:'필름',p:{b:0,c:1.08,s:0.82,rm:1.03,gm:1.0,bm:0.95,lift:22},css:'contrast(.95) saturate(.8) brightness(1.08)'},
   {id:'mono',name:'흑백',p:{b:4,c:1.12,s:0,rm:1,gm:1,bm:1,lift:6},css:'grayscale(1) contrast(1.1)'},
+  // added for js/photofx.js (필터와 보정): same pixel math, also offered on the camera
+  {id:'vintage',name:'빈티지',p:{b:-2,c:0.94,s:0.68,rm:1.08,gm:1.0,bm:0.82,lift:26},css:'sepia(.35) contrast(.92) saturate(.75) brightness(1.04)'},
+  {id:'clear',name:'맑게',p:{b:12,c:1.0,s:1.04,rm:0.99,gm:1.01,bm:1.04,lift:4},css:'brightness(1.1) saturate(1.05)'},
+  {id:'cool',name:'차갑게',p:{b:2,c:1.03,s:0.95,rm:0.9,gm:0.99,bm:1.12,lift:4},css:'saturate(.95) hue-rotate(-8deg) brightness(1.02)'},
+  {id:'vivid',name:'선명하게',p:{b:0,c:1.14,s:1.28,rm:1,gm:1,bm:1,lift:0},css:'contrast(1.12) saturate(1.3)'},
 ];
 const TITLE_FONTS=[
   {id:'brush',name:'붓글씨',f:"{s}px 'Nanum Brush Script', 'Gaegu', cursive",m:1.3},
@@ -947,7 +993,7 @@ function loadCfg(ed){if(!EDS.includes(ed))return null;try{let c=JSON.parse(local
     const okBg=forEd(BGS,ed).some(b=>b.id===c.bg&&!b.hidden);if(!okBg){const P=PRESETS.find(x=>x.id===ED[ed].first);c.bg=P.bg}
     c.top=c.top.filter(t=>forEd(TOPS,ed).some(x=>x.id===t));
     if(!forEd(CORNERS,ed).some(x=>x.id===c.corner))c.corner='none';if(!forEd(BOTTOMS,ed).some(x=>x.id===c.bottom))c.bottom='none';
-    if(!forEd(DATE_FMTS,ed).some(x=>x.id===c.dateFmt))c.dateFmt='dot';return c}catch(e){return null}}
+    if(!forEd(DATE_FMTS,ed).some(x=>x.id===c.dateFmt))c.dateFmt='dot';if(!isLayout(c.layout))c.layout='strip';return c}catch(e){return null}}
 function savePrefs(){try{localStorage.setItem('merrycut:v1',JSON.stringify({timer:state.timer,mirror:state.mirror,guide:state.guide,sound:state.sound,edition:state.edition}));
   localStorage.setItem('merrycut:cfg:'+state.edition,JSON.stringify(state.cfg))}catch(e){}}
 
@@ -1052,7 +1098,7 @@ function ambReset(){clearTimeout(amb.timer);const was=amb.on;amb.on=false;amb.ke
 function ambFromCfg(cfg){return ambApply(pagePalette(paletteForCfg(cfg||state.cfg),(cfg||state.cfg||{}).edition))}
 function ambFromCanvas(cv){const p=cv?sampleImage(cv):null;if(!p)return ambFromCfg(state.cfg);return ambApply(pagePalette(p,state.edition))}
 function ambAuto(){if(amb.manual&&amb.manual===amb.screen)return false;const mode=AMB_SCREEN[amb.screen];if(mode==='reset')return ambReset();if(mode==='cfg')return ambFromCfg(state.cfg);
-  if(mode==='out'){const has=state.selected&&state.selected.length===4&&state.shots&&state.shots.length;return has?ambFromCanvas($('#out')):ambFromCfg(state.cfg)}return false}
+  if(mode==='out'){const has=state.selected&&state.selected.length===photoCount()&&state.shots&&state.shots.length;return has?ambFromCanvas($('#out')):ambFromCfg(state.cfg)}return false}
 function ambSoon(ms){clearTimeout(amb.timer);amb.timer=setTimeout(ambAuto,ms==null?(AMB_SCREEN[amb.screen]==='out'?350:60):ms)}
 // Particle tint: eases toward the accent (~600 ms), mixed in lightly so snow stays snow.
 function ambTintStep(){const tgt=amb.tint||[255,255,255],kt=amb.tint?0.3:0,f=ambRM()?1:0.09;for(let i=0;i<3;i++)amb.cur[i]+=(tgt[i]-amb.cur[i])*f;amb.k+=(kt-amb.k)*f}
@@ -1339,7 +1385,7 @@ function startRec(){stopRec(false);if(!window.MediaRecorder)return;const v=$('#v
     const rs=MC.hooks.recSource&&MC.hooks.recSource();if(rs){x.restore();x.save();try{x.filter=(FILTERS.find(f=>f.id===state.cfg.filter)||FILTERS[0]).css}catch(e){}try{x.drawImage(rs,0,0,720,540)}catch(e){}}
     else{try{x.drawImage(v,(720-w)/2,(540-h)/2,w,h)}catch(e){}}x.restore();x.filter='none';
     const cnt=$('#count').textContent;if(cnt&&cnt.length<=2){x.save();x.font="bold 170px 'Jua', sans-serif";x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.shadowColor='rgba(0,0,0,.5)';x.shadowBlur=24;x.fillText(cnt,360,280);x.restore()}
-    x.save();x.font="16px 'Jua', sans-serif";x.fillStyle='rgba(255,255,255,.85)';x.fillText($('#shotLabel').textContent,18,32);x.textAlign='right';x.font="italic 700 22px 'Playfair Display', serif";x.fillText(ED[state.edition].logo,702,522);x.restore();
+    x.save();x.font="16px 'Jua', sans-serif";x.fillStyle='rgba(255,255,255,.85)';x.fillText($('#shotLabel').textContent,18,32);if(!(MC.billing&&MC.billing.noMark&&MC.billing.noMark())){x.textAlign='right';x.font="italic 700 22px 'Playfair Display', serif";x.fillText(ED[state.edition].logo,702,522)}x.restore();
     if(rec.flash>0){x.fillStyle=`rgba(255,255,255,${rec.flash})`;x.fillRect(0,0,720,540);rec.flash=Math.max(0,rec.flash-0.08)}
     rec.raf=requestAnimationFrame(draw)};
   draw();
@@ -1413,7 +1459,9 @@ async function startReceive(id){show('s-receive');const st=$('#recvStatus'),bar=
 const filterCache=new Map();
 function filtered(idx){
   const f=state.cfg.filter,key=idx+':'+f;if(filterCache.has(key))return filterCache.get(key);
-  const src=state.shots[idx];if(!src)return null;const p=(FILTERS.find(x=>x.id===f)||FILTERS[0]).p;
+  let src=state.shots[idx];if(!src)return null;const p=(FILTERS.find(x=>x.id===f)||FILTERS[0]).p;
+  // MC.hooks.photo: (shotCanvas, shotIndex) => canvas|null — per-photo work before the filter (js/photofx.js: 배경 바꾸기, 보정); a module calls MC.clearCacheFor(i) when its result changes
+  for(const h of MC.hooks.photo||[]){try{const r=h(src,idx);if(r)src=r}catch(e){console.warn('photo hook',e)}}
   if(!p){filterCache.set(key,src);return src}
   const c=document.createElement('canvas');c.width=src.width;c.height=src.height;const x=c.getContext('2d');x.drawImage(src,0,0);
   const im=x.getImageData(0,0,c.width,c.height),d=im.data;const k=(255-p.lift)/255;
@@ -1427,23 +1475,83 @@ function clearCacheFor(idx){for(const k of [...filterCache.keys()])if(k.startsWi
 
 /* ================= layouts ================= */
 function baseLayout(type){
+  if(GRID_GEO[type])return gridLayout(type);
   if(type==='square'){const m=50,g=24,w=538,h=403,top=50;
-    return {type,k:1.7,ty:[0.38,0.6,0.8],W:1200,H:1200,slots:[[m,top],[m+w+g,top],[m,top+h+g],[m+w+g,top+h+g]].map(([x,y])=>({x,y,w,h})),footer:{y:top+2*h+g,h:1200-(top+2*h+g)}}}
+    return {type,k:1.7,ty:[0.38,0.6,0.8],W:1200,H:1200,slots:[[m,top],[m+w+g,top],[m,top+h+g],[m+w+g,top+h+g]].map(([x,y])=>({x,y,w,h})),footer:{y:top+2*h+g,h:1200-(top+2*h+g)},n:4,cols:2,rows:2}}
   if(type==='wide'){const m=40,g=20,w=420,h=315,top=40;
-    return {type,k:1.1,ty:[0.42,0.68,0.88],W:2*m+4*w+3*g,H:top+h+150,slots:[0,1,2,3].map(i=>({x:m+i*(w+g),y:top,w,h})),footer:{y:top+h,h:150}}}
+    return {type,k:1.1,ty:[0.42,0.68,0.88],W:2*m+4*w+3*g,H:top+h+150,slots:[0,1,2,3].map(i=>({x:m+i*(w+g),y:top,w,h})),footer:{y:top+h,h:150},n:4,cols:4,rows:1}}
   const m=40,w=520,h=390,g=20,top=50;
-  return {type:'strip',k:1,ty:[0.42,0.68,0.88],W:600,H:1800,slots:[0,1,2,3].map(i=>({x:m,y:top+i*(h+g),w,h})),footer:{y:top+4*h+3*g,h:1800-(top+4*h+3*g)}};
+  return {type:'strip',k:1,ty:[0.42,0.68,0.88],W:600,H:1800,slots:[0,1,2,3].map(i=>({x:m,y:top+i*(h+g),w,h})),footer:{y:top+4*h+3*g,h:1800-(top+4*h+3*g)},n:4,cols:1,rows:4};
 }
 // Optional photo-area tweaks (js/studio.js): cfg.slotGap / cfg.slotMargin in layout units (x L.k). Unset = the original layout.
 function getLayout(type,cfg){const L=baseLayout(type);if(!cfg)return L;
   const hasG=Number.isFinite(cfg.slotGap),hasM=Number.isFinite(cfg.slotMargin)&&cfg.slotMargin!==0;if(!hasG&&!hasM)return L;
-  const S=L.slots,k=L.k,cols=L.type==='strip'?1:L.type==='wide'?4:2,rows=4/cols;
-  const x0=S[0].x,y0=S[0].y,x1=S[3].x+S[3].w,y1=S[3].y+S[3].h,g0=cols>1?S[1].x-x0-S[0].w:S[1].y-y0-S[0].h;
+  const S=L.slots,k=L.k,cols=L.cols,rows=L.rows,SL=S[S.length-1];
+  const x0=S[0].x,y0=S[0].y,x1=SL.x+SL.w,y1=SL.y+SL.h,g0=cols>1?S[1].x-x0-S[0].w:S[1].y-y0-S[0].h;
   const d=hasM?Math.max(-Math.min(x0,y0),Math.min(cfg.slotMargin*k,Math.min(x1-x0,y1-y0)/5)):0,g=hasG?Math.max(0,Math.min(cfg.slotGap*k,100*k)):g0;
   const ax=x0+d,ay=y0+d,aw=x1-x0-2*d,ah=y1-ay-Math.max(d,0);
   let w=(aw-(cols-1)*g)/cols,h=(ah-(rows-1)*g)/rows;if(w/h>1.45)w=h*1.45;if(w/h<1.25)h=w/1.25;
   const ox=ax+(aw-(cols*w+(cols-1)*g))/2,oy=ay+(ah-(rows*h+(rows-1)*g))/2;
   L.slots=S.map((_,i)=>({x:ox+(i%cols)*(w+g),y:oy+Math.floor(i/cols)*(h+g),w,h}));return L}
+
+/* ================= 단체 모드: 4컷 · 6컷 · 9컷 (group layouts) ================= */
+// Every layout the core draws; n = photos in the frame. The three 4-photo layouts are the originals, unchanged.
+const LAYOUTS=[
+  {id:'strip',n:4,name:'세로',grid:'1×4'},{id:'wide',n:4,name:'가로',grid:'4×1'},{id:'square',n:4,name:'사각형',grid:'2×2'},
+  {id:'grid6',n:6,name:'세로',grid:'2×3'},{id:'grid6w',n:6,name:'가로',grid:'3×2'},{id:'grid9',n:9,name:'사각형',grid:'3×3'}];
+const PHOTO_COUNTS=[4,6,9];
+// Shots per session: 4컷 8장 (as before), 6컷 10장, 9컷 12장. Every count keeps at least 3 spares (groups blink more),
+// the pick screen fills whole rows (4×2, 5×2, 6×2), and a 9컷 session stays about 70 s at the 5-second timer.
+const SHOT_PLAN={4:SHOTS,6:10,9:12};
+const COUNT_WORD={4:'네',6:'여섯',9:'아홉'};
+// Group grids in layout units: 3:4 portrait (2×3), 3:2 landscape (3×2), 1:1 (3×3). Photos stay 4:3; the footer is close to
+// 사각형's (≈300 at k≈1.7), so titles, dates and the bottom decorations keep the size they have there.
+const GRID_GEO={
+  grid6:{W:1200,H:1600,k:1.7,cols:2,rows:3,m:50,g:24,top:56,w:538,h:403,ty:[0.38,0.6,0.8]},
+  grid6w:{W:1800,H:1200,k:1.75,cols:3,rows:2,m:60,g:24,top:60,w:544,h:408,ty:[0.38,0.6,0.8]},
+  grid9:{W:1200,H:1200,k:1.7,cols:3,rows:3,m:47,g:22,top:48,w:354,h:265,ty:[0.38,0.6,0.8]}};
+function gridLayout(type){const G=GRID_GEO[type],n=G.cols*G.rows,slots=[];
+  for(let i=0;i<n;i++)slots.push({x:G.m+(i%G.cols)*(G.w+G.g),y:G.top+Math.floor(i/G.cols)*(G.h+G.g),w:G.w,h:G.h});
+  const fy=G.top+G.rows*G.h+(G.rows-1)*G.g;
+  return {type,k:G.k,ty:G.ty.slice(),W:G.W,H:G.H,slots,footer:{y:fy,h:G.H-fy},n,cols:G.cols,rows:G.rows}}
+function layInfo(id){return LAYOUTS.find(l=>l.id===id)||LAYOUTS[0]}
+function isLayout(id){return LAYOUTS.some(l=>l.id===id)}
+function photoCount(lay){return layInfo(lay===undefined?state.cfg.layout:lay).n}
+function shotCount(lay){return SHOT_PLAN[photoCount(lay)]||SHOTS}
+function layoutsFor(n){return LAYOUTS.filter(l=>l.n===+n)}
+function layoutName(id){const l=layInfo(id);return l.n===4?l.name:l.n+'컷 '+l.name}
+const lastLayFor={};
+// The same shape in another photo count (세로 → 세로 …); 6컷 has no 사각형 (→ 세로), 9컷 is 사각형 only.
+function layoutForCount(n,from){n=+n;const list=layoutsFor(n);if(!list.length)return 'strip';
+  const mem=lastLayFor[n];if(mem&&layInfo(mem).n===n)return mem;const cur=layInfo(from||state.cfg.layout);
+  return (list.find(l=>l.name===cur.name)||(cur.name==='사각형'&&list.find(l=>l.name==='세로'))||list[0]).id}
+// Change the layout (any count). Keeps at most n picks; the select screen asks for the rest.
+function setLayout(v){if(!isLayout(v))return false;lastLayFor[photoCount()]=state.cfg.layout;state.cfg.layout=v;
+  const n=photoCount();if(state.selected.length>n)state.selected=state.selected.slice(0,n);buildTiles();render();syncCount();return true}
+function setPhotoCount(n){n=+n;if(!PHOTO_COUNTS.includes(n))return false;if(n===photoCount())return true;return setLayout(layoutForCount(n))}
+// Editor with real photos: a new count needs enough shots, then the select screen picks them.
+function livePhotos(){return state.selected.length>0&&state.shots.length>0}
+function pickCount(n,where){n=+n;if(!PHOTO_COUNTS.includes(n)||n===photoCount()){syncCount();return}
+  const edit=where==='edit'&&livePhotos();
+  if(edit&&state.shots.length<n){toast(`${n}컷은 ${SHOT_PLAN[n]}장을 찍어야 해요. 전부 다시 찍기로 찍어 주세요`);syncCount();return}
+  setPhotoCount(n);
+  if(edit){goSelect();toast(`${n}장을 골라 주세요`)}}
+function pickLayout(v){if(layInfo(v).n!==photoCount())return pickCount(layInfo(v).n,onScreen('s-edit')?'edit':'pre');setLayout(v)}
+function selectLook(){const n=photoCount(),NS=Math.max(state.shots.length,1),g=$('#pickGrid'),t=$('#selTitle');
+  if(t)t.textContent=`${COUNT_WORD[n]||n} 장을 골라 주세요`;$('#qFirst').textContent=`앞의 ${n}장`;$('#qRandom').textContent=`🎲 랜덤 ${n}장`;
+  g.classList.toggle('many',NS>SHOTS);g.style.setProperty('--pc',Math.ceil(NS/2))}
+function syncCount(){const n=photoCount(),lay=state.cfg.layout,live=livePhotos();
+  $$('#preCountSeg button,#countSeg button').forEach(b=>{const v=+b.dataset.v,on=v===n,short=b.parentNode&&b.parentNode.id==='countSeg'&&live&&!on&&state.shots.length<v;
+    b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');b.classList.toggle('dim',short);b.setAttribute('aria-disabled',short?'true':'false');
+    b.title=short?`${v}컷은 ${SHOT_PLAN[v]}장을 찍어야 해요`:`${v}컷 · ${SHOT_PLAN[v]}장을 찍고 ${v}장을 골라요`});
+  $$('#preLayoutSeg button,#layoutSeg button').forEach(b=>{const L=layInfo(b.dataset.v),on=b.dataset.v===lay;b.hidden=L.n!==n;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+    b.setAttribute('aria-label',layoutName(L.id)+' ('+L.grid+')')});
+  const hint=n===4?`${shotCount()}장을 찍고 마음에 드는 4장을 골라요`:`${shotCount()}장을 찍고 ${n}장을 골라요 · 사람이 많은 모임에 좋아요`;
+  $$('#preCountHint,#countHint').forEach(e=>e.textContent=hint);
+  const raw=$('#rawBtn');if(raw)raw.textContent=`원본 ${state.shots.length||shotCount()}장 저장`;
+  if($('#camHint'))camHint()}
+// Available to modules at load time (js/studio.js, js/frametab.js, js/eventkit.js read the layout list before init).
+Object.assign(MC,{LAYOUTS,PHOTO_COUNTS,SHOT_PLAN,photoCount,shotCount,layoutsFor,layoutName,layInfo,isLayout});
 
 /* ================= drawing helpers ================= */
 function snowflake(ctx,x,y,r,col,lw){ctx.save();ctx.translate(x,y);ctx.strokeStyle=col;ctx.lineWidth=lw||Math.max(1.2,r/6);ctx.lineCap='round';
@@ -2142,7 +2250,7 @@ function drawTop(ctx,L,cfg){const k=L.k,top=L.slots[0].y,R=mulberry32(11);
     if(t==='b_candles'){const n=Math.max(5,Math.round(L.W/80)),h=Math.min(top*0.5,24*k);for(let i=0;i<n;i++)candle(ctx,(i+0.5)/n*L.W,top*0.95,h*(i%2?0.85:1),['#7ad3ff','#ff6b8b','#ffd166','#b892ff'][i%4])}
     if(t==='stars'){const n=Math.max(5,Math.round(L.W/90));for(let i=0;i<n;i++){const x=(i+0.5)/n*L.W,y=top*(0.35+0.25*Math.sin(i*1.7));star(ctx,x,y,Math.min(6*k,top*0.18)*(i%2?0.7:1),'#ffe08a')}}
   }}
-function drawCorners(ctx,L,cfg){const c=cfg.corner;if(c==='none')return;const k=L.k,s0=L.slots[0],s3=L.slots[3];
+function drawCorners(ctx,L,cfg){const c=cfg.corner;if(c==='none')return;const k=L.k,s0=L.slots[0],s3=L.slots[L.slots.length-1];
   const pts=[[s0.x+4,s0.y+4,0],[s3.x+s3.w-4,s3.y+s3.h-4,Math.PI]];
   for(const [x,y,rot] of pts){
     if(c==='holly')holly(ctx,x,y,30*k,rot+0.2);
@@ -2260,6 +2368,7 @@ function compose(canvas,cfg,images,{scale=1,stickers=[],active=-1,bgImg=null}={}
     else{ctx.font=`${st.s}px ${EMOJI_FONT}`;ctx.fillText(st.e,0,0)}
     if(i===active){const w=stickerHalfW(st);ctx.strokeStyle='#f2c14e';ctx.setLineDash([6,4]);ctx.lineWidth=2;ctx.strokeRect(-w,-st.s*0.62,w*2,st.s*1.24)}
     ctx.restore()});
+  runLayer(ctx,L,cfg,scale,'top');   // stage 'top': over the stickers (js/doodle.js 손글씨 낙서)
   return canvas}
 function cfgFromPreset(id,base){const P=PRESETS.find(p=>p.id===id)||PRESETS[0],BG=BGS.find(b=>b.id===P.bg);base=base||EDDEF[P.ed]||DEFAULT_CFG;
   return {...base,edition:P.ed||'xmas',preset:P.id,bg:P.bg,top:[...P.top],corner:P.corner,bottom:P.bottom,border:P.border,borderColor:P.borderColor,titleFont:P.titleFont,
@@ -2309,7 +2418,7 @@ function setCamIdle(){$('#shotLabel').textContent=state.retake>=0?`${state.retak
   $('#shootBtn').disabled=false;$('#shootBtn').textContent=state.retake>=0?`${state.retake+1}번 컷 다시 찍기`:'촬영 시작'}
 function thumbURL(c,w=320){const t=document.createElement('canvas');t.width=w;t.height=Math.round(w*c.height/c.width);t.getContext('2d').drawImage(c,0,0,t.width,t.height);return t.toDataURL('image/jpeg',0.8)}
 function thumbOf(c){return c._thumb||(c._thumb=thumbURL(c))}
-function renderThumbs(){const box=$('#thumbs');box.innerHTML='';for(let i=0;i<SHOTS;i++){const d=document.createElement('div');d.className='t';
+function renderThumbs(){const box=$('#thumbs'),NS=Math.max(shotCount(),state.shots.length);box.innerHTML='';box.classList.toggle('many',NS>SHOTS);box.style.setProperty('--tn',Math.ceil(NS/2));for(let i=0;i<NS;i++){const d=document.createElement('div');d.className='t';
   if(state.shots[i]){const im=new Image();im.src=thumbOf(state.shots[i]);d.appendChild(im);d.style.borderStyle='solid'}
   if(i===state.retake)d.style.borderColor='var(--gold)';box.appendChild(d)}
   $('#changeFrameBtn').disabled=state.shooting;refreshPreviews()}
@@ -2326,8 +2435,9 @@ async function shootAll(){
   if(state.shooting)return;ac();
   if(state.retake>=0)return shootOne(state.retake);
   state.shooting=true;resetShots();startRec();$('#changeFrameBtn').disabled=true;$('#shootBtn').disabled=true;$('#shootBtn').textContent='촬영 중…';
-  for(let i=0;i<SHOTS;i++){
-    $('#shotLabel').textContent=`${i+1} / ${SHOTS}`;await countdown();if(!state.shooting)return;
+  const NS=shotCount();
+  for(let i=0;i<NS;i++){
+    $('#shotLabel').textContent=`${i+1} / ${NS}`;await countdown();if(!state.shooting)return;
     flash();state.shots.push(capture());runHooks('afterShot',state.shots.length-1,state.shots[state.shots.length-1]);renderThumbs();await sleep(state.timer===0?250:700);if(!state.shooting)return}
   state.shooting=false;$('#changeFrameBtn').disabled=false;$('#shotLabel').textContent='촬영 끝!';await sleep(500);await stopRec(true);goSelect()}
 async function shootOne(i){state.shooting=true;$('#shootBtn').disabled=true;$('#shotLabel').textContent=`${i+1}번 컷`;
@@ -2341,18 +2451,19 @@ function goSelect(){
   state.shots.forEach((c,i)=>{const d=document.createElement('div');d.className='pick';d.dataset.i=i;d.tabIndex=0;
     const im=new Image();im.src=thumbOf(c);d.appendChild(im);
     const n=document.createElement('div');n.className='n';d.appendChild(n);
-    const re=document.createElement('button');re.className='re';re.textContent='↻ 이 컷만 다시';re.onclick=(e)=>{e.stopPropagation();state.retake=i;renderThumbs();setCamIdle();show('s-cam')};d.appendChild(re);
-    const tog=()=>{const k=state.selected.indexOf(i);if(k>=0)state.selected.splice(k,1);else if(state.selected.length<4)state.selected.push(i);else{toast('4장까지 고를 수 있어요');return}updateSel()};
+    const re=document.createElement('button');re.className='re';re.innerHTML='↻<span> 이 컷만 다시</span>';re.setAttribute('aria-label',`이 컷만 다시 찍기 (${i+1}번)`);re.onclick=(e)=>{e.stopPropagation();state.retake=i;renderThumbs();setCamIdle();show('s-cam')};d.appendChild(re);
+    const tog=()=>{const k=state.selected.indexOf(i);if(k>=0)state.selected.splice(k,1);else if(state.selected.length<photoCount())state.selected.push(i);else{toast(photoCount()+'장까지 고를 수 있어요');return}updateSel()};
     d.onclick=tog;d.onkeydown=(e)=>{if(e.target!==d)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();tog()}};grid.appendChild(d)});
-  state.selected=state.selected.filter(i=>i<state.shots.length);updateSel();show('s-select')}
+  state.selected=state.selected.filter(i=>i<state.shots.length).slice(0,photoCount());selectLook();updateSel();show('s-select')}
 function updateSel(){$$('.pick').forEach(p=>{const k=state.selected.indexOf(+p.dataset.i);p.classList.toggle('sel',k>=0);p.querySelector('.n').textContent=k>=0?k+1:''});
-  $('#selSub').textContent=`누른 순서대로 프레임에 들어가요 (${state.selected.length}/4)`;$('#toEditBtn').disabled=state.selected.length!==4}
+  const n=photoCount();$('#selSub').textContent=state.shots.length<n?`${n}컷은 ${shotCount()}장을 찍어야 해요. 전부 다시 찍어 주세요 (${state.selected.length}/${n})`:`누른 순서대로 프레임에 들어가요 (${state.selected.length}/${n})`;
+  $('#toEditBtn').disabled=state.selected.length!==n}
 
 /* ================= editor ================= */
 function images(){return state.selected.map(i=>filtered(i))}
 function refreshPreviews(){const lay=state.cfg.layout;
   if(onScreen('s-frame')){const c=$('#framePrev');compose(c,state.cfg,[],{scale:0.6,bgImg:state.bgImg});c.className=lay}
-  if(onScreen('s-cam')){const c=$('#camFrame');compose(c,state.cfg,state.shots.slice(0,4).map((_,i)=>filtered(i)),{scale:0.3,bgImg:state.bgImg});c.className=lay}}
+  if(onScreen('s-cam')){const c=$('#camFrame');compose(c,state.cfg,state.shots.slice(0,photoCount()).map((_,i)=>filtered(i)),{scale:0.3,bgImg:state.bgImg});c.className=lay}}
 function goFrame(){cancelShooting();show('s-frame');buildTiles();markAll();refreshPreviews()}
 function render(){const c=$('#out');compose(c,state.cfg,images(),{scale:1.5,stickers:state.stickers,active:state.active,bgImg:state.bgImg});
   c.className=state.cfg.layout;
@@ -2362,6 +2473,7 @@ function buildTiles(){clearTimeout(tileTimer);tileTimer=setTimeout(()=>{
   const lay=state.cfg.layout,sc=lay==='strip'?0.1:0.07;
   ['#presets','#prePresets'].forEach(sel=>{const box=$(sel);box.innerHTML='';forEd(PRESETS).forEach(P=>{const b=document.createElement('button');b.dataset.v=P.id;const c=document.createElement('canvas');
     compose(c,{...cfgFromPreset(P.id),layout:lay,message:'',dateOn:false,brandOn:false},[],{scale:sc});b.appendChild(c);b.appendChild(document.createTextNode(P.name));
+    if(presetLocked(P.id))lockBtn(b,P.name);
     b.onclick=()=>applyPreset(P.id);box.appendChild(b)})});
   $('#bgs').innerHTML='';forEd(BGS).filter(B=>!B.hidden).forEach(B=>{const b=document.createElement('button');b.dataset.v=B.id;const c=document.createElement('canvas');c.width=90;c.height=90;
     const x=c.getContext('2d');x.save();x.scale(0.45,0.45);B.draw(x,{W:200,H:200,k:1},mulberry32(3),state.cfg,null);x.restore();
@@ -2382,7 +2494,8 @@ function markAll(){const c=state.cfg;
   $('#titleInput').value=c.titleText;$('#msgInput').value=c.message;$('#dateChk').checked=c.dateOn;$('#brandChk').checked=c.brandOn;$('#brandInput').value=c.brandText??'';
   $('#titleColor').value=c.titleColor;$('#textColor').value=c.textColor;$('#borderColor').value=c.borderColor;$('#bgColor').value=c.bgColor;
   $('#video').style.filter=(FILTERS.find(f=>f.id===c.filter)||FILTERS[0]).css;
-  const bs=$('#bdaySec');if(bs){bs.hidden=state.edition!=='bday';const bn=$('#bdayName'),ba=$('#bdayAge');if(bn)bn.value=c.bdayName||'';if(ba)ba.value=c.bdayAge||''}}
+  const bs=$('#bdaySec');if(bs){bs.hidden=state.edition!=='bday';const bn=$('#bdayName'),ba=$('#bdayAge');if(bn)bn.value=c.bdayName||'';if(ba)ba.value=c.bdayAge||''}
+  syncCount()}
 // Picker: in-season cards first, with a 지금 시즌 badge (see SEASONS).
 function orderEdCards(now){const box=$('.edcards');if(!box)return;edOrder(now).forEach(o=>{const b=$('.edcard[data-ed="'+o.ed+'"]');if(!b)return;
   const bd=b.querySelector&&b.querySelector('.edbadge');if(bd)bd.hidden=!o.now;b.classList.toggle('now',o.now);if(box.appendChild)box.appendChild(b)})}
@@ -2395,10 +2508,12 @@ function buildChips(){
   chips('#borderChips',BORDERS,v=>state.cfg.border=v);
   chips('#fontChips',TITLE_FONTS,v=>state.cfg.titleFont=v);
   chips('#dateChips',forEd(DATE_FMTS),v=>{state.cfg.dateFmt=v;state.cfg.dateOn=true})}
-function buildStickers(){const box=$('#stickers');const arts=Object.keys(ART).filter(a=>ART_ED[a]===state.edition);
-  box.innerHTML=arts.map(a=>`<button class="art" data-a="${a}" aria-label="스티커 ${ART_NAMES[a]}" title="${ART_NAMES[a]}"><canvas width="64" height="64"></canvas></button>`).join('')+ED[state.edition].stickers.map(s=>`<button data-e="${s}" aria-label="스티커 ${s}">${s}</button>`).join('');
-  $$('#stickers button.art').forEach(b=>{const c=b.querySelector('canvas'),x=c.getContext&&c.getContext('2d');if(x){x.translate(32,34);ART[b.dataset.a](x,54)}b.onclick=()=>addSticker({a:b.dataset.a,s:110*getLayout(state.cfg.layout).k})});
-  $$('#stickers button:not(.art)').forEach(b=>b.onclick=()=>addSticker({e:b.dataset.e}))}
+function buildStickers(){const box=$('#stickers');const arts=Object.keys(ART).filter(a=>ART_ED[a]===state.edition),emo=ED[state.edition].stickers;
+  box.innerHTML=arts.map(a=>`<button class="art" data-a="${a}" aria-label="스티커 ${ART_NAMES[a]}" title="${ART_NAMES[a]}"><canvas width="64" height="64"></canvas></button>`).join('')+emo.map(s=>`<button data-e="${s}" aria-label="스티커 ${s}">${s}</button>`).join('');
+  const lk=(b,i,n,name,add)=>{if(itemLocked('stickers',i,n)){lockBtn(b,'스티커 '+name);b.onclick=()=>unlockThen('stickers',add)}else b.onclick=add};
+  $$('#stickers button.art').forEach((b,i)=>{const c=b.querySelector('canvas'),x=c.getContext&&c.getContext('2d');if(x){x.translate(32,34);ART[b.dataset.a](x,54)}
+    lk(b,i,arts.length,ART_NAMES[b.dataset.a],()=>addSticker({a:b.dataset.a,s:110*getLayout(state.cfg.layout).k}))});
+  $$('#stickers button:not(.art)').forEach((b,i)=>lk(b,i,emo.length,b.dataset.e,()=>addSticker({e:b.dataset.e})))}
 function setEdition(ed){ed=edOk(ed);state.edition=ed;EDS.forEach(e=>{if(e!=='xmas')document.body.classList.toggle('ed-'+e,e===ed)});const E=ED[ed];
   $('#logoName').textContent=E.logo;$('#logoSmall').textContent=E.small;$('#introTitle').textContent=E.logo;$('#introSub').textContent=E.sub;
   document.title=E.logo+' · '+E.small;
@@ -2409,7 +2524,14 @@ function goEditionPicker(){cancelShooting();stopCamera();resetShots();state.stic
 function runLoading(){const bar=$('#edBar'),t0=performance.now();orderEdCards();renderEdPreviews();
   const tick=()=>{const p=Math.min(1,(performance.now()-t0)/1300);bar.style.width=(p*100)+'%';
     if(p<1)requestAnimationFrame(tick);else{$('#edLoad').hidden=true;$('#edChoices').hidden=false;renderEdPreviews();const b=$('.edcard');if(b)b.focus()}};tick()}
-function applyPreset(id){const o=state.cfg;const keep={layout:o.layout,titleText:o.titleText,message:o.message,dateOn:o.dateOn,dateFmt:o.dateFmt,brandOn:o.brandOn,brandText:o.brandText,filter:o.filter,bgColor:o.bgColor,logo:o.logo};
+// js/billing.js locks (free tier: about half of each edition's frames and stickers; the lock opens the paywall)
+function presetLocked(id){try{return !!(MC.billing&&MC.billing.presetLocked&&MC.billing.presetLocked(id))}catch(e){return false}}
+function itemLocked(kind,i,n){try{return !!(MC.billing&&MC.billing.locked&&MC.billing.locked(kind,i,n))}catch(e){return false}}
+function lockBtn(b,name){b.classList.add('mc-locked');const l=document.createElement('span');l.className='mc-lock';l.setAttribute('aria-hidden','true');l.textContent='🔒';b.appendChild(l);
+  b.setAttribute('aria-label',(name||'')+' (이용권 필요)')}
+function unlockThen(feature,fn){Promise.resolve(MC.requirePro(feature)).then(ok=>{if(ok){buildTiles();buildStickers();fn()}}).catch(()=>{})}
+function applyPreset(id){if(presetLocked(id)){unlockThen('frames',()=>applyPreset(id));return}
+  const o=state.cfg;const keep={layout:o.layout,titleText:o.titleText,message:o.message,dateOn:o.dateOn,dateFmt:o.dateFmt,brandOn:o.brandOn,brandText:o.brandText,filter:o.filter,bgColor:o.bgColor,logo:o.logo};
   if(o.edition==='bday'){keep.bdayName=o.bdayName||'';keep.bdayAge=o.bdayAge||''}
   state.cfg={...cfgFromPreset(id),...keep};markAll();render()}
 function setBg(id){const c=state.cfg;c.bg=id;const B=BGS.find(b=>b.id===id);
@@ -2459,13 +2581,17 @@ async function saveRaw(){if(!state.shots.length)return;toast('원본 사진을 �
 
 /* ================= wiring ================= */
 function bindSeg(sel,fn){$$(sel+' button').forEach(b=>b.onclick=()=>{$$(sel+' button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.v)})}
-function camHint(){$('#camHint').innerHTML=state.timer===0?(IS_TOUCH?'수동 모드: 화면을 한 번 누를 때마다 한 장씩 찍어요.':'수동 모드: 한 장씩 <kbd>Space</kbd>나 화면을 눌러 찍어요. <kbd>Esc</kbd>로 멈춰요.'):'8장을 연속으로 찍은 뒤 마음에 드는 4장을 골라요. <kbd>Space</kbd>로도 시작하고, <kbd>Esc</kbd>로 멈춰요.'}
+function camHint(){$('#camHint').innerHTML=state.timer===0?(IS_TOUCH?'수동 모드: 화면을 한 번 누를 때마다 한 장씩 찍어요.':'수동 모드: 한 장씩 <kbd>Space</kbd>나 화면을 눌러 찍어요. <kbd>Esc</kbd>로 멈춰요.'):`${shotCount()}장을 연속으로 찍은 뒤 마음에 드는 ${photoCount()}장을 골라요. <kbd>Space</kbd>로도 시작하고, <kbd>Esc</kbd>로 멈춰요.`}
 function confirmLeave(){return !state.shots.length||window.confirm('찍은 사진이 사라져요. 처음으로 갈까요?')}
 function init(){
+  MC.buildStickers=buildStickers;
   Object.assign(MC,{EDS,edOk,edName,ART_ED,ART_NAMES,seasonInfo,edOrder,state,ED,$,$$,show,onScreen,toast,sleep,stamp,compose,getLayout,exportCanvas,buildFiles,images,filtered,clearCacheFor,
     makePeer,iceServers,drawQR,appBase,saveBlob,download,openCamera,stopCamera,resetShots,renderThumbs,refreshPreviews,captureVideo,shootAll,cancelShooting,
     goFrame,goSelect,goEditor,goEditionPicker,setEdition,render,markAll,buildTiles,cfgFromPreset,applyPreset,savePrefs,loadCfg,startMusic,startRec,stopRec,
     beep,flash,countdown,confirmLeave,printImg,openShare,PRESETS,BGS,IS_TOUCH,SHOTS,LIGHT_BGS,TITLE_FONTS,FILTERS,ART});
+  // 단체 모드 (4컷 · 6컷 · 9컷): MC.SHOTS follows the current layout (8 / 10 / 12).
+  Object.assign(MC,{LAYOUTS,PHOTO_COUNTS,SHOT_PLAN,photoCount,shotCount,layoutsFor,layoutName,layInfo,isLayout,setLayout,setPhotoCount,syncCount});
+  Object.defineProperty(MC,'SHOTS',{get:()=>shotCount(),configurable:true,enumerable:true});
   loadPrefs();
   $('#filterSeg').innerHTML=FILTERS.map(f=>`<button data-v="${f.id}">${f.name}</button>`).join('');
   $('#camFilterSeg').innerHTML=FILTERS.map(f=>`<button data-v="${f.id}">${f.name}</button>`).join('');
@@ -2489,15 +2615,15 @@ function init(){
   $('#startBtn').onclick=()=>{ac();goFrame()};
   $('#goShootBtn').onclick=()=>{ac();if(state.stream){show('s-cam');refreshPreviews()}else openCamera(new URLSearchParams(location.search).has('demo'))};
   $('#changeFrameBtn').onclick=()=>{if(!state.shooting)goFrame()};
-  bindSeg('#preLayoutSeg',v=>{state.cfg.layout=v;buildTiles();render()});
+  bindSeg('#preLayoutSeg',v=>pickLayout(v));$$('#preCountSeg button').forEach(b=>b.onclick=()=>pickCount(b.dataset.v,'pre'));
   $('#retryBtn').onclick=()=>openCamera(false);
   $('#demoBtn').onclick=()=>openCamera(true);
   $('#shootBtn').onclick=shootAll;
   $('#retakeBtn').onclick=()=>{resetShots();show('s-cam')};
   $('#toEditBtn').onclick=goEditor;
   $('#reselBtn').onclick=goSelect;
-  $('#qFirst').onclick=()=>{state.selected=[0,1,2,3].filter(i=>i<state.shots.length);updateSel()};
-  $('#qRandom').onclick=()=>{const a=state.shots.map((_,i)=>i);for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}state.selected=a.slice(0,4);updateSel()};
+  $('#qFirst').onclick=()=>{state.selected=state.shots.map((_,i)=>i).slice(0,photoCount());updateSel()};
+  $('#qRandom').onclick=()=>{const a=state.shots.map((_,i)=>i);for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}state.selected=a.slice(0,photoCount());updateSel()};
   $('#qClear').onclick=()=>{state.selected=[];updateSel()};
   const goHome=()=>{cancelShooting();stopCamera();state.stickers=[];state.history=[];state.active=-1;resetShots();show('s-intro')};
   $('#againBtn').onclick=()=>{if(confirmLeave())goHome()};
@@ -2505,7 +2631,7 @@ function init(){
   $('#home').onclick=()=>$('#edBtn').click();
   {const H=$('#home');if(H&&H.setAttribute){H.setAttribute('role','button');H.tabIndex=0;H.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#edBtn').click()}})}}
   // editor inputs
-  bindSeg('#layoutSeg',v=>{state.cfg.layout=v;buildTiles();render()});
+  bindSeg('#layoutSeg',v=>pickLayout(v));$$('#countSeg button').forEach(b=>b.onclick=()=>pickCount(b.dataset.v,'edit'));
   bindSeg('#filterSeg',v=>{state.cfg.filter=v;markAll();render()});
   $('#titleInput').oninput=e=>{state.cfg.titleText=e.target.value;render()};
   $('#msgInput').oninput=e=>{state.cfg.message=e.target.value;render()};
@@ -2534,13 +2660,13 @@ function init(){
   // header
   $('#qrBtn').onclick=openShare;$('#shareClose').onclick=()=>$('#shareModal').hidden=true;
   $('#shareModal').onclick=e=>{if(e.target.id==='shareModal')$('#shareModal').hidden=true};
-  $('#vidBtn').onclick=()=>{if(!state.videoBlob){toast('8장을 한 번에 찍으면 촬영 영상이 생겨요');return}saveBlob(state.videoBlob,`momentcut-${stamp()}.${state.videoExt}`);toast('촬영 영상을 저장했어요 🎬')};
+  $('#vidBtn').onclick=()=>{if(!state.videoBlob){toast(shotCount()+'장을 한 번에 찍으면 촬영 영상이 생겨요');return}saveBlob(state.videoBlob,`momentcut-${stamp()}.${state.videoExt}`);toast('촬영 영상을 저장했어요 🎬')};
   $('#fsBtn').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen).call(document.documentElement)}catch(e){toast('전체 화면을 쓸 수 없어요')}};
   // keyboard
   addEventListener('keydown',e=>{const tag=document.activeElement&&document.activeElement.tagName;if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
     if(onScreen('s-cam')&&e.code==='Space'){e.preventDefault();if(state.manualResolve)state.manualResolve();else if(!state.shooting)shootAll();return}
     if(onScreen('s-cam')&&e.key==='Escape'&&state.shooting){cancelShooting();setCamIdle();toast('촬영을 멈췄어요');return}
-    if(onScreen('s-select')&&e.key==='Enter'&&state.selected.length===4){e.preventDefault();goEditor();return}
+    if(onScreen('s-select')&&e.key==='Enter'&&state.selected.length===photoCount()){e.preventDefault();goEditor();return}
     if(onScreen('s-frame')&&e.key==='Enter'){e.preventDefault();$('#goShootBtn').click();return}
     if(!onScreen('s-edit'))return;
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();return}
@@ -2560,6 +2686,7 @@ function init(){
   if(!getId&&!routed)runLoading();
   if(!getId){const kick=()=>{if(onScreen('s-edition'))return;startMusic();removeEventListener('pointerdown',kick,true);removeEventListener('keydown',kick,true)};addEventListener('pointerdown',kick,true);addEventListener('keydown',kick,true)}
   window.__merrycut={ED,MOODS,PRESET_SONG,EVENT_MOOD,songForCfg,songForMood,songListFor,playList,musicFollow,amb,ambAuto,NY_DEFAULT,EDS,EDDEF,ART_ED,ART_NAMES,SEASONS,seasonInfo,edOrder,orderEdCards,bdayTexts,gradYear,edOk,edName,LIGHT_BGS,scheduleSong,music,setEdition,forEd,loadCfg,dateStr,startMusic,openShare,startReceive,startRec,stopRec,SONGS,CHORDS,hz,parseSeq,goFrame,refreshPreviews,state,compose,getLayout,PRESETS,BGS,TOPS,CORNERS,BOTTOMS,BORDERS,TITLE_FONTS,DATE_FMTS,cfgFromPreset,goEditor,render,buildTiles,setBg,applyPreset};
+  Object.assign(window.__merrycut,{LAYOUTS,GRID_GEO,SHOT_PLAN,photoCount,shotCount,layoutName,layoutForCount,setLayout,setPhotoCount,pickCount,pickLayout,goSelect,updateSel,syncCount,isLayout});
 }
 function boot(){const go=()=>{init();MC._ready=true;const cbs=MC._readyCbs.splice(0);cbs.forEach(f=>{try{f()}catch(e){console.warn(e)}})};if(MC._extDone)go();else{MC._init=go;setTimeout(()=>{if(MC._init){MC._init=null;go()}},4000)}}
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(boot,boot);
@@ -2584,6 +2711,24 @@ function boot(){const go=()=>{init();MC._ready=true;const cbs=MC._readyCbs.splic
 <script src="js/pose.js"></script>
 <script src="js/message.js"></script>
 <script src="js/eventkit.js"></script>
+<script src="js/photofx.js"></script>
+<script src="js/doodle.js"></script>
+<script src="js/gesture.js"></script>
+<script src="js/remote.js"></script>
+<script src="js/flipbook.js"></script>
+<script src="js/outfit.js"></script>
+<script src="js/tilt.js"></script>
+<script src="js/stamp.js"></script>
+<script src="js/pet.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/relay.js"></script>
+<script src="js/gift.js"></script>
+<script src="js/capsule.js"></script>
+<script src="js/ouralbum.js"></script>
+<script src="js/wallet.js"></script>
+<script src="js/account.js"></script>
+<script src="js/market.js"></script>
+<script src="js/pricing.js"></script>
 <script>window.MC&&window.MC._extLoaded()</script>
 </body>
 </html>

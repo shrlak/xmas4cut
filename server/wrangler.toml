@@ -33,6 +33,26 @@ database_name = "moment-cut-album"
 database_id = "REPLACE_ME"
 migrations_dir = "migrations-album"
 
+# 프레임 마켓 (server/src/market.js): frame files + thumbnails in their own D1 database, so they never fill the main DB.
+# Listings, licenses, sales and the credit ledger stay in the main DB (one transaction per purchase).
+#   npx wrangler d1 create moment-cut-market                      (prints the database_id)
+#   npx wrangler d1 migrations apply moment-cut-market --remote
+[[d1_databases]]
+binding = "MARKET_DB"
+database_name = "moment-cut-market"
+database_id = "REPLACE_ME"
+migrations_dir = "migrations-market"
+
+# 릴레이 네컷 + 선물 링크 (server/src/relay.js, server/src/gift.js): their own D1 database (free plan: 500 MB per database,
+# 10 databases per account), so relay cuts and gift photos never fill the main DB or the event albums.
+#   npx wrangler d1 create moment-cut-social                      (prints the database_id)
+#   npx wrangler d1 migrations apply moment-cut-social --remote
+[[d1_databases]]
+binding = "SOCIAL_DB"
+database_name = "moment-cut-social"
+database_id = "REPLACE_ME"
+migrations_dir = "migrations-social"
+
 [observability]
 enabled = true
 
@@ -56,10 +76,20 @@ ALBUM_MAX_ACTIVE = "10"               # albums per account
 ALBUM_DAILY_UPLOADS = "1000"          # all users, per UTC day (~4 D1 rows written each; free: 100,000/day)
 ALBUM_MAX_BYTES = "419430400"         # 400 MB of stored photos (free: 500 MB per database)
 ALBUM_MAX_DAYS = "90"                 # albums expire and the daily cron deletes them
+# 릴레이 네컷 · 선물 링크 caps (see relay.js). SOCIAL_VIEW_URL = the page the links open ("?relay=<id>" / "?gift=<id>").
+SOCIAL_VIEW_URL = "https://shrlak.github.io/momentcut/"
+SOCIAL_PHOTO_MAX_KB = "400"           # one relay cut / gift photo (stored base64; D1 row limit 2 MB)
+SOCIAL_MAX_BYTES = "419430400"        # 400 MB of stored photos in SOCIAL_DB (free: 500 MB per database)
+SOCIAL_DAILY_UPLOADS = "1500"         # cuts + gifts per UTC day, all users (~6 D1 rows written each; free: 100,000/day)
+RELAY_DAYS = "30"                     # relays expire (max 90) and the daily cron deletes them
+RELAY_MAX_ACTIVE = "20"               # open relays per account
+GIFT_DAYS = "30"                      # gift links expire (max 90)
+GIFT_MAX_ACTIVE = "30"                # live gift links per account
 # Paid features: "false" while everything is free (js/config.js ALL_FREE = true). "true" = room-create needs 'pro'/'event'.
 ENFORCE_ENTITLEMENTS = "false"
-EVENT_PASS_PRODUCT_ID = "event_pass_7d"
-EVENT_PASS_DAYS = "7"
+# 7-day non-renewing passes (js/config.js PRODUCTS). event_pass_7d = old id, kept so an old purchase still counts.
+PASS_PRODUCT_IDS = "pass_basic_7d,pass_event_7d,pass_pro_7d,event_pass_7d"
+PASS_DAYS = "7"
 # 사진 속 메시지 (server/src/message.js). Caps keep the service inside the free KV/D1 quotas; when one is reached the
 # app shows a calm "오늘은 더 올릴 수 없어요" / "저장 공간이 가득 찼어요" and the photo still works without a QR.
 MSG_TTL_DAYS = "365"                  # how long a message stays (then it deletes itself)
@@ -74,6 +104,24 @@ MSG_VIDEO_MAX_SEC = "15"
 MSG_VOICE_MAX_KB = "1024"
 MSG_VIDEO_MAX_KB = "3072"
 MSG_PHOTO_MAX_KB = "160"
+# ---- 크레딧 · 프레임 마켓 (wallet.js, market.js, account.js) — read server/MARKET.md first ----
+# TEST MODE. Only Spencer switches this to "live" (then also: live Stripe key, PAYMENTS go real, the app's 테스트 labels go).
+PAYMENT_MODE = "test"
+WALLET_TEST_TOPUP = "true"            # test mode only: "테스트 충전" button that adds credits without any payment
+WALLET_RETURN_URL = "https://shrlak.github.io/momentcut/"   # Stripe Checkout returns here (?mc_pay=done&order=…)
+WALLET_MAX_BALANCE = "500000"         # credits one account may hold (see MARKET.md: 선불전자지급수단 한도)
+WALLET_REFUND_DAYS = "7"              # unused web top-ups can be refunded (청약철회) within this many days
+# CREDIT_PACKAGES = "credits_1000:1000:1000,credits_5000:5000:5000,credits_10000:10000:10000"   # id:credits:price(KRW)
+MARKET_COMMISSION_BPS = "3000"        # platform commission in basis points (3000 = 30 %); recorded on every sale
+MARKET_MAX_PRICE = "50000"            # credits
+MARKET_FILE_MAX_KB = "1200"           # one frame file (D1 row limit 2 MB)
+MARKET_THUMB_MAX_KB = "120"
+MARKET_MAX_ITEMS = "20"               # live listings per seller
+MARKET_USER_DAILY = "10"              # uploads per seller per UTC day
+MARKET_DAILY_UPLOADS = "300"          # uploads per UTC day, everyone
+MARKET_MAX_BYTES = "419430400"        # 400 MB in MARKET_DB (free: 500 MB per database)
+MARKET_AUTO_HIDE_REPORTS = "5"        # open reports that hide a listing until an admin looks
+# Payouts to creators: OFF. There is deliberately no setting that turns them on (needs a payout provider; MARKET.md).
 
 # Secrets (set with `npx wrangler secret put NAME`; listed here only as documentation):
 #   FIREBASE_SA_PRIVATE_KEY     service account private_key (the whole "-----BEGIN PRIVATE KEY----- …" text)
@@ -86,4 +134,9 @@ MSG_PHOTO_MAX_KB = "160"
 #   KAKAO_CLIENT_SECRET         Kakao → 보안 → Client Secret
 #   KAKAO_ADMIN_KEY             (optional) Kakao Admin key, to withdraw Kakao consent on account deletion
 #   REVENUECAT_WEBHOOK_SECRET   random 32+ chars; same value in RevenueCat → Webhooks → Authorization header
-#   REVENUECAT_SECRET_API_KEY   (optional) RevenueCat secret API key (v1, sk_…) for REST re-sync
+#   REVENUECAT_SECRET_API_KEY   (optional) RevenueCat secret API key (v1, sk_…) for REST re-sync (also wallet-sync-store)
+#   STRIPE_SECRET_KEY           Stripe TEST secret key (sk_test_… or a restricted rk_test_… key). Live keys are refused
+#                               while PAYMENT_MODE = "test".
+#   STRIPE_WEBHOOK_SECRET       whsec_… of the webhook endpoint <워커주소>/hooks/stripe (test mode)
+#   MARKET_ADMIN_UIDS           comma-separated Firebase uids allowed to hide/unhide/block listings and see the summary
+#   LEDGER_ANON_SALT            (optional) random; keys the pseudonym that replaces a deleted user's uid in payment records

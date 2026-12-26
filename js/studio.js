@@ -36,8 +36,11 @@ const POS_IDS = POS.map(p => p.id);
 const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const OV_RE = /^ov_[a-z0-9]{6,40}$/;
 const HEX = /^#[0-9a-f]{6}$/i;
-const LAYOUTS = ['strip', 'wide', 'square'];
-const LAY_NAME = {strip:'세로', wide:'가로', square:'사각형'};
+// Layouts from the core (단체 모드 adds 6컷 세로 · 6컷 가로 · 9컷 사각형); the core exports them before modules load.
+const LAYOUTS = (window.MC && Array.isArray(window.MC.LAYOUTS)) ? window.MC.LAYOUTS.map(l => l.id) : ['strip', 'wide', 'square'];
+const LAY_NAME = (window.MC && typeof window.MC.layoutName === 'function') ? Object.fromEntries(LAYOUTS.map(l => [l, window.MC.layoutName(l)])) : {strip:'세로', wide:'가로', square:'사각형'};
+// layouts with the same photo count as `lay` (the overlay note lists only those)
+const sameCount = lay => { const P = window.MC && window.MC.photoCount; return typeof P === 'function' ? LAYOUTS.filter(l => P(l) === P(lay)) : LAYOUTS; };
 const TXT_LIM = {titleText:22, message:28, brandText:30};
 const FX_MODES = [{id:'solid',name:'단색'},{id:'grad',name:'그라데이션'},{id:'dots',name:'물방울'},{id:'stripes',name:'줄무늬'},{id:'check',name:'체크'}];
 const FX_IDS = FX_MODES.map(m => m.id);
@@ -925,6 +928,7 @@ function buildMineTab(body) {
       h('h3', {text:'내 프레임으로 저장'}),
       h('div', {class:'st-save'}, nameIn, h('button', {class:'primary green', id:'stSave', text:'저장', onclick:saveCurrent})),
       h('div', {class:'small', text:'지금 꾸민 프레임(배경·장식·글자·그림·고정 스티커·로고)을 저장해요. 사진은 저장되지 않아요.'}),
+      frameBill() && frameBill().note ? h('div', {class:'small st-framenote', text:frameBill().note() + '이에요. 저장한 프레임을 고치는 건 무료예요.'}) : null,
       h('div', {id:'stList'}),
       h('div', {class:'small', text:'적용해도 모양(세로·가로·사각형)은 지금 고른 그대로예요.'})),
     h('section', null,
@@ -1048,7 +1052,7 @@ function syncOverlayUI() {
   const del = MC.$('#stOvDel'); if (del) del.disabled = !ov[lay];
   MC.$$('#stOvPos button').forEach(b => b.classList.toggle('on', b.dataset.v === (ov.pos === 'under' && HAS_LAYER ? 'under' : 'over')));
   const note = MC.$('#stOvNote');
-  if (note) note.textContent = LAYOUTS.map(l => `${LAY_NAME[l]} ${ov[l] ? '있음' : '없음'}`).join(' · ') +
+  if (note) note.textContent = sameCount(lay).map(l => `${LAY_NAME[l]} ${ov[l] ? '있음' : '없음'}`).join(' · ') +
     (ov[lay] && !HAS_LAYER ? ' · 그림은 사진 위에 놓여요.' : ov[lay] && ov.pos === 'under' ? ' · 그림이 사진 아래에 깔려요.' : ov[lay] ? ' · 그림이 사진 위에 놓여요.' : '');
   const sum = MC.$('#stDetOvSum'); if (sum) sum.textContent = ov[lay] ? '넣음' : '';
 }
@@ -1261,14 +1265,26 @@ async function logoFromFile(f, T) {
 }
 
 /* ---------------- save / rename / delete / file ---------------- */
+// js/billing.js: a frame you save yourself uses one purchased frame (₩4,900 / $4.99); without billing it is free.
+const frameBill = () => (MC.billing && MC.billing.frames) || null;
+function frameFree() { const f = frameBill(); if (!f || typeof f.left !== 'function') return true; try { return f.left() > 0; } catch (e) { return true; } }
+async function frameGate() { const f = frameBill(); if (!f || typeof f.need !== 'function') return true; try { return !!(await f.need()); } catch (e) { return false; } }
+function frameClaim(id) { const f = frameBill(); if (f && typeof f.claim === 'function') { try { f.claim(id); } catch (e) { /* ignore */ } } }
+// synchronous while a frame can be saved (as before); waits for the purchase sheet otherwise
 function saveCurrent() {
+  if (!frameFree()) return frameGate().then((ok) => { if (ok) saveNow(); });
+  saveNow();
+}
+function saveNow() {
   const inp = MC.$('#stName');
   const c = MC.state.cfg;
   let name = (inp && inp.value || '').trim().slice(0, 30);
   if (!name) name = (String(c.titleText || '').trim() || '내 프레임 ' + (loadFrames().length + 1)).slice(0, 30);
   const {cfg, note} = snapshotCfg();
   if (!cfg) { MC.toast('저장하지 못했어요.'); return; }
-  if (addFrame({id:uid(), name, at:Date.now(), cfg})) {
+  const id = uid();
+  if (addFrame({id, name, at:Date.now(), cfg})) {
+    frameClaim(id);
     if (inp) inp.value = '';
     MC.toast(note || `"${name}" 프레임을 저장했어요`);
   }
@@ -1587,7 +1603,7 @@ MC.onReady(() => {
 });
 
 // internals for tests
-MC._studio = {sanitizeCfg, sanitizeFrame, logoBox, loadFrames, addFrame, applyFrame, importText, exportFrame, saveCurrent, KEY,
+MC._studio = {sanitizeCfg, sanitizeFrame, logoBox, loadFrames, addFrame, applyFrame, importText, exportFrame, saveCurrent, KEY, frameGate, frameClaim,
   resizeLogo,   // js/eventkit.js: same logo downscale (≤512 px, PNG keeps transparency) for 행사 맞춤
   makeTemplate, onOverlayFile, removeOverlay, setOverlayPos, setFx, setSlot, setSlotBorder, addText, setTxt, hitText, pinStickers, unpinStickers,
   makeShareCode, readShareCode, copyShareCode, loadShareCode, getOverlay, putImage, readImageData, inUse, deleteFrame,

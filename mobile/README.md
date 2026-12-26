@@ -11,8 +11,8 @@
 | Capacitor | 8.x (Node 22 이상) |
 | 플러그인 | RevenueCat(결제), @capacitor-community/media(사진첩 앨범 저장), @capacitor/share(공유), @capacitor/haptics(촬영 진동), @capacitor/browser·@capacitor/app(로그인) |
 | 로그인 콜백 | `momentcut://auth/callback` (iOS URL Types, Android intent filter에 등록됨) |
-| 상품 ID | `event_pass_7d`(7일 행사 이용권, 자동 갱신 없음), `pro_monthly`, `pro_yearly`(자동 갱신 구독) |
-| 권한(Entitlement) | `pro`, `event` |
+| 상품 ID | `pass_basic_7d` ₩9,900 / $9.99, `pass_event_7d` ₩12,900 / $12.99, `pass_pro_7d` ₩15,000 / $14.99 (7일, 자동 갱신 없음), `custom_frame` ₩4,900 / $4.99 (소모성, 프레임 1개) |
+| 권한(Entitlement) | 선택: `basic`, `event`, `pro` (앱은 구매 기록으로 계산해요) |
 
 ---
 
@@ -43,9 +43,9 @@ npm run sync        # = 웹 파일을 www/로 복사 + npx cap sync
 1. RevenueCat에서 **새 프로젝트** 만들기 → **Apps**에 iOS 앱(번들 ID `com.shrlak.momentcut`)과 Android 앱(패키지 `com.shrlak.momentcut`) 추가.
    - iOS: App Store Connect의 **In-App Purchase Key**(App Store Connect → 사용자 및 액세스 → 통합 → 인앱 구매)를 만들어 RevenueCat에 올려요.
    - Android: Google Cloud 서비스 계정 JSON을 만들어 Play Console에 권한을 주고 RevenueCat에 올려요(RevenueCat 안내 문서 “Google Play service credentials” 그대로 따라 하면 돼요).
-2. **Products**: 아래 3개를 스토어에서 가져오기(Import).
-3. **Entitlements**: `pro` ← `pro_monthly`, `pro_yearly` 연결 / `event` ← `event_pass_7d` 연결.
-4. **Offerings**: `default` 오퍼링을 만들고 **Current**로 지정 → 패키지 3개 추가 (Monthly=`pro_monthly`, Annual=`pro_yearly`, Custom “event_pass”=`event_pass_7d`). 앱은 상품 ID로 찾기 때문에 패키지 이름은 자유예요.
+2. **Products**: 아래 4개를 스토어에서 가져오기(Import): `pass_basic_7d`, `pass_event_7d`, `pass_pro_7d`, `custom_frame`.
+3. **Entitlements** (선택): `basic` ← `pass_basic_7d`, `event` ← `pass_event_7d`, `pro` ← `pass_pro_7d`. 앱은 만료일이 없는 엔타이틀먼트를 믿지 않고 구매 시각 + 7일로 계산하니, 붙여도 평생권이 되지 않아요. 서버(`server/src/revenuecat.js`)는 `event`·`pro` 엔타이틀먼트로 같이 찍기·손님 갤러리 방을 열어 주니 서버를 쓸 때는 붙여 두세요.
+4. **Offerings**: `default` 오퍼링을 만들고 **Current**로 지정 → 패키지 4개 추가 (Custom 패키지 `basic`=`pass_basic_7d`, `event`=`pass_event_7d`, `pro`=`pass_pro_7d`, `frame`=`custom_frame`). 앱은 상품 ID로 찾기 때문에 패키지 이름은 자유예요. `custom_frame`이 오퍼링에 없어도 앱이 스토어에서 직접 찾아요.
 5. **API keys** → *Public app-specific key* 두 개를 복사해서 **`../js/config.js`**에 붙여 넣기:
    ```js
    REVENUECAT_IOS_KEY: 'appl_xxxxxxxx',
@@ -54,7 +54,8 @@ npm run sync        # = 웹 파일을 www/로 복사 + npx cap sync
    (공개용 키라 앱에 들어가도 괜찮아요. `sk_`로 시작하는 비밀 키는 절대 넣지 마세요.)
 6. 다시 `npm run sync`.
 
-> 7일 행사 이용권은 “자동 갱신 없는” 상품이라 RevenueCat이 스스로 만료시키지 않아요. 앱(`js/billing.js`)이 마지막 구매 시각 + 7일로 계산해서 잠가요.
+> 7일 이용권은 “자동 갱신 없는” 상품이라 RevenueCat이 스스로 만료시키지 않아요. 앱(`js/billing.js`)이 상품마다 마지막 구매 시각 + 7일로 계산하고, 가장 높은 이용권(베이직 < 행사 < 프로)을 써요. 예전 id `event_pass_7d`는 행사, `pro` 구독은 프로로 읽어요.
+> `custom_frame`은 구매 횟수 = 저장할 수 있는 직접 만든 프레임 수예요. 어떤 프레임이 구매분인지는 기기에(localStorage) 적어 둬요.
 
 ## 2-1. 로그인(Apple · Google · 카카오)과 서버 연결
 
@@ -90,18 +91,16 @@ npx cap open ios
 
 ### App Store Connect에서 상품 만들기 (ID를 정확히 맞춰요)
 
-앱 → **수익화 → 구독**
-- 구독 그룹 “Moment Cut 프리미엄” 생성 → 구독 2개:
-  - `pro_monthly` — 기간 1개월, 가격 예: ₩4,900
-  - `pro_yearly` — 기간 1년, 가격 예: ₩39,000
-  - 각 구독에 한국어 표시 이름·설명, 심사용 스크린샷(결제 화면 캡처) 넣기.
+자동 갱신 구독은 없어요(구독 그룹도 만들지 않아요).
 
-앱 → **수익화 → 앱 내 구입 → +**
-- 유형 **비갱신형 구독(Non-Renewing Subscription)**, 제품 ID `event_pass_7d`, 가격 예: ₩9,900, 이름 “7일 행사 이용권”.
+앱 → **수익화 → 앱 내 구입 → +** (4개)
+- 유형 **비갱신형 구독(Non-Renewing Subscription)**: `pass_basic_7d` ₩9,900 / $9.99 “베이직 이용권 (7일)”, `pass_event_7d` ₩12,900 / $12.99 “행사 이용권 (7일)”, `pass_pro_7d` ₩15,000 / $14.99 “프로 이용권 (7일)”.
+- 유형 **소모품(Consumable)**: `custom_frame` ₩4,900 / $4.99 “내 프레임 1개”.
+- 각 상품에 한국어·영어 표시 이름·설명(`../store/app-store.md` 6절), 심사용 스크린샷(결제 화면 캡처) 넣기.
 
 첫 심사 때는 **상품도 같이 심사에 제출**해야 해요(버전 페이지의 “앱 내 구입 및 구독”에서 상품 선택).
-심사 메모에: “유료 기능(친구와 같이 찍기, 손님 폰 갤러리, 행사 모드, 로고 프레임)은 편집 화면·홈의 버튼을 누르면 결제 화면이 나오며, 샌드박스 결제로 확인할 수 있습니다.”라고 적어 두면 좋아요.
-App Store 정보의 **개인정보 처리방침 URL**: `https://shrlak.github.io/momentcut/privacy.html`, **이용약관(EULA)**은 앱 설명 끝에 `https://shrlak.github.io/momentcut/terms.html` 링크를 넣거나 Apple 표준 EULA를 써요(자동 갱신 구독 앱은 둘 중 하나 필수).
+심사 메모는 `../store/review-notes.md`의 PURCHASES 문단을 그대로 써요.
+App Store 정보의 **개인정보 처리방침 URL**: `https://shrlak.github.io/momentcut/privacy.html`, **이용약관(EULA)**은 앱 설명 끝에 `https://shrlak.github.io/momentcut/terms.html` 링크를 넣거나 Apple 표준 EULA를 써요.
 
 ## 4. Android — Android Studio에서 서명된 AAB 만들기
 
@@ -136,10 +135,8 @@ npx cap open android
 
 1. **앱 만들기** → 기본 언어 한국어, 앱 이름 Moment Cut, 무료 앱(인앱 구매 포함).
 2. **테스트 → 내부 테스트**에 AAB 업로드(처음엔 Play 앱 서명 사용 동의). 상품은 AAB를 한 번 올려야 만들 수 있어요.
-3. **수익 창출 → 제품 → 인앱 상품**: `event_pass_7d` (7일 행사 이용권, 예 ₩9,900). 다시 살 수 있게 소비성으로 쓰여요(RevenueCat이 자동 처리).
-4. **수익 창출 → 제품 → 정기 결제**:
-   - `pro_monthly` → 기본 요금제 ID `monthly`, 자동 갱신, 1개월
-   - `pro_yearly` → 기본 요금제 ID `yearly`, 자동 갱신, 1년
+3. **수익 창출 → 제품 → 일회성 상품(인앱 상품)**: `pass_basic_7d` ₩9,900 / $9.99, `pass_event_7d` ₩12,900 / $12.99, `pass_pro_7d` ₩15,000 / $14.99, `custom_frame` ₩4,900 / $4.99. 다시 살 수 있게 소비성으로 쓰여요(RevenueCat이 자동 처리).
+4. 정기 결제 상품은 만들지 않아요.
 5. **설정 → 라이선스 테스트**에 내 Google 계정 추가 → 테스트 결제가 실제 청구 없이 돼요.
 6. **앱 콘텐츠**: 개인정보처리방침 URL `https://shrlak.github.io/momentcut/privacy.html`, 데이터 보안 양식, 콘텐츠 등급, 타겟 연령 등 작성.
 7. 내부 테스트 → 비공개 테스트(신규 개인 개발자 계정은 테스터 12명·14일 조건이 있을 수 있어요) → 프로덕션 출시.
@@ -148,7 +145,8 @@ Google Play 결제(Play Billing)는 RevenueCat 플러그인이 포함하고 있�
 
 ## 5. 웹에서 테스트할 때
 
-웹 버전(GitHub Pages)에서는 결제 대신 “앱스토어·구글 플레이 앱에서 구매할 수 있어요” 안내와 **테스트 코드** 칸이 보여요. 테스트 코드를 넣으면 그 브라우저에서 7일 동안 유료 기능이 열려요. 앱(스토어 빌드)에서는 테스트 코드가 동작하지 않아요(스토어 정책상 앱 안의 기능은 인앱 결제로만 열어야 해요).
+웹 버전(GitHub Pages)은 `js/config.js`의 `PAYMENT_MODE: 'test'`라서 구매 단추가 **“테스트 결제 · 실제로 청구되지 않아요”**로 동작해요. 누르면 그 브라우저에만 이용권(7일)이나 프레임 1개가 생기고 돈은 오가지 않아요(웹 결제 코드는 아예 없어요). **테스트 코드** 칸도 그대로 있어요: 넣으면 그 브라우저에서 7일 동안 모든 기능이 열려요. 테스트로 받은 것을 지우려면 브라우저 콘솔에서 `MC.billing.resetTest()`.
+워터마크·잠긴 프레임을 다시 모두 무료로 돌리려면 `js/config.js`의 `ALL_FREE: true`. 앱(스토어 빌드)에서는 테스트 코드가 동작하지 않아요(스토어 정책상 앱 안의 기능은 인앱 결제로만 열어야 해요).
 테스트 코드를 바꾸려면: `echo -n "새코드" | shasum -a 256` (대문자로 입력) → `js/config.js`의 `TEST_UNLOCK_SHA256`에 붙여 넣기.
 
 ## 6. 자주 하는 작업

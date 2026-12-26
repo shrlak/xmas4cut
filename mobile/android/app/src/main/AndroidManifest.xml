@@ -41,6 +41,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 네컷 촬영용 카메라 (WebView getUserMedia → BridgeWebChromeClient.onPermissionRequest가 런타임 권한을 요청한 뒤 grant) -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 날짜·날씨 도장 (js/stamp.js): city-level location, asked only when the user taps 위치로 가져오기 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- 사진 속 메시지: voice message / video letter recording -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />

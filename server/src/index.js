@@ -10,6 +10,13 @@
 //   GET  /auth/start, GET|POST /auth/callback/<google|apple|kakao>   (OAuth broker, see oauth.js)
 //   POST /v1/message-create|message-photo|message-delete|message-list, GET /m/<id>[/info|/photo]  (see message.js)
 //   POST /v1/album-create|album-upload|album-view|album-mine|album-delete, GET /album/<id>/<photo>.jpg  (공유 앨범, see album.js)
+//   POST /v1/profile-get|profile-update|profile-photo                                       (내 계정, see account.js)
+//   POST /v1/wallet-get|wallet-packages|wallet-topup|wallet-confirm|wallet-refund|wallet-sync-store, POST /hooks/stripe
+//                                                                                           (크레딧, TEST MODE, see wallet.js)
+//   POST /v1/market-list|market-item|market-upload|market-delete|market-buy|market-download|market-like|market-review|
+//        market-report|market-sales|market-admin, GET /market/<id>/thumb.jpg                (프레임 마켓, see market.js)
+//   POST /v1/relay-create|relay-cut|relay-view|relay-mine|relay-manage, GET /relay/<id>/<cut>.jpg  (릴레이 네컷, see relay.js)
+//   POST /v1/gift-create|gift-view|gift-mine|gift-delete, GET /gift/<id>.jpg                (선물 링크, see gift.js)
 //   GET  /health
 // Every /v1 call except the webhook carries "Authorization: Bearer <Firebase ID token>" (anonymous sessions too).
 // turn-credentials and room-join also accept calls WITHOUT a token (event guests whose anonymous sign-up was refused
@@ -21,6 +28,11 @@ import { handleWebhook, isEntitled } from './revenuecat.js';
 import * as oauth from './oauth.js';
 import * as messages from './message.js';
 import * as album from './album.js';
+import * as account from './account.js';
+import * as wallet from './wallet.js';
+import * as market from './market.js';
+import * as relay from './relay.js';
+import * as gift from './gift.js';
 
 // Feature route modules. Each may export (all optional):
 //   routes   { '<name>': { fn(req, env, body, who), auth: 'required'|'optional', raw?: true } }  → POST /v1/<name>
@@ -29,8 +41,11 @@ import * as album from './album.js';
 //   health(env)        → object merged into /health (booleans only)
 //   cleanup(env)       → daily cron housekeeping
 //   deleteUser(env, uid) → called by delete-account before our own rows are removed
-// To add one: import it above and append it here (e.g. an event album module).
-const MODULES = [messages, album];
+// To add one: import it above and append it to EXTRA_MODULES (order = deleteUser order; account → wallet → market
+// keep their pseudonyms consistent, so keep them together and in this order).
+const CORE_MODULES = [messages, album, account, wallet, market];
+const EXTRA_MODULES = [relay, gift];
+const MODULES = [...CORE_MODULES, ...EXTRA_MODULES];
 
 // Fixed-window limits [max, window seconds].
 export const LIMITS = {
@@ -43,7 +58,8 @@ export const LIMITS = {
 };
 const ROOM_TTL = 2 * 3600 * 1000;
 const ROOM_MAX_LIFE = 24 * 3600 * 1000;
-const MAX_GUESTS = { duo: 3, gallery: null };
+const MAX_GUESTS = { duo: 3, gallery: null, remote: 1 };   // remote = 📱 폰으로 셔터 (one phone per camera)
+const FREE_KINDS = new Set(['remote']);                      // never behind the paid entitlement
 
 /* ---------- rate limits (D1 fixed windows, see limits.js) ---------- */
 export { hit };
@@ -101,7 +117,7 @@ async function roomCreate(req, env, body, who) {
   if (!(kind in MAX_GUESTS)) throw new HttpError(400, 'bad_request', 'kind');
   await limit(req, env, 'roomCreate', who);
   // One flag turns paid enforcement on (wrangler.toml [vars] ENFORCE_ENTITLEMENTS = "true").
-  if (envFlag(env.ENFORCE_ENTITLEMENTS) && !(await isEntitled(env, who.uid))) {
+  if (envFlag(env.ENFORCE_ENTITLEMENTS) && !FREE_KINDS.has(kind) && !(await isEntitled(env, who.uid))) {
     throw new HttpError(402, 'entitlement_required', 'an active Moment Cut premium entitlement is required');
   }
   const t = now();
@@ -255,7 +271,7 @@ export default {
       if (cb && (req.method === 'GET' || req.method === 'POST')) return await oauth.callback(req, env, cb[1]);
       if (path === '/v1/revenuecat-webhook') {
         if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed');
-        return json(req, env, 200, await handleWebhook(req, env));
+        return json(req, env, 200, await handleWebhook(req, env, [wallet.onRevenueCatEvent]));
       }
       const m = path.match(/^\/v1\/([a-z-]+)$/);
       const route = m && ROUTES[m[1]];

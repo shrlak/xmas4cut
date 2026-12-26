@@ -9,6 +9,7 @@
 //
 // API: MC.library = {
 //   available, owner(), add(blob, meta) → item, list(owner?) → items (newest first), get(id) → {item, blob},
+//   update(id, patch) → item (extra metadata, e.g. {capsule}), lastCaptured() → {id, current} | null,
 //   remove(ids), clear({owner}|{all:true}), count({all}?), owners(), move(from, to), estimate(), persist(), persisted(),
 //   onChange(fn) → unsubscribe, captureNow() (store the current editor result now), sync (disabled hook, see below) }
 //
@@ -204,6 +205,18 @@
     return true;
   }
 
+  // Merges extra metadata into a stored item (e.g. {capsule: {id, due}}). id, owner, ts, size and the photo never change.
+  async function update(id, patch) {
+    if (typeof id !== 'string' || !patch || typeof patch !== 'object') return null;
+    const r = await tx('readonly', (s) => { const box = {}; reqVal(s.items.get(id), box); return box; }).catch(() => null);
+    if (!r) return null;
+    const fixed = { id: r.id, owner: r.owner, ts: r.ts, w: r.w, h: r.h, type: r.type, size: r.size, thumb: r.thumb };
+    const next = Object.assign({}, r, patch, fixed);
+    await tx('readwrite', (s) => { s.items.put(next); });
+    changed('update');
+    return { ...next, thumb: fromStored(next.thumb, 'image/jpeg') };
+  }
+
   // Re-files one owner's photos under another (e.g. photos taken before signing in → the account).
   async function move(from, to) {
     if (!from || !to || from === to) return 0;
@@ -252,9 +265,10 @@
   const shotId = (c) => { if (!c || typeof c !== 'object') return 0; if (!ids.has(c)) ids.set(c, ++nid); return ids.get(c); };
   function sigNow() {
     const st = MC.state;
-    try { return JSON.stringify([st.cfg, st.stickers, (st.selected || []).map((i) => shotId(st.shots[i])), st.edition, !!st.bgImg]); } catch (e) { return String(Date.now()); }
+    const extra = [MC.photofx && MC.photofx.sig ? MC.photofx.sig() : '', MC.doodle && MC.doodle.sig ? MC.doodle.sig() : ''];   // 보정·배경 / 낙서 (js/photofx.js, js/doodle.js)
+    try { return JSON.stringify([st.cfg, st.stickers, (st.selected || []).map((i) => shotId(st.shots[i])), st.edition, !!st.bgImg, extra]); } catch (e) { return String(Date.now()); }
   }
-  let lastSig = '', pending = null, warnedFull = false;
+  let lastSig = '', lastId = null, pending = null, warnedFull = false;
   const enabledNow = () => {
     if (!HAS_IDB || !MC.state) return false;
     if (MC.event && typeof MC.event.isOn === 'function' && MC.event.isOn()) return false;   // guests' photos stay off the host's gallery
@@ -262,7 +276,8 @@
     const q = qs();
     if (q.has('get') || q.has('join')) return false;
     const st = MC.state;
-    return Array.isArray(st.selected) && st.selected.length === 4 && st.selected.every((i) => st.shots && st.shots[i]);
+    const n = typeof MC.photoCount === 'function' ? MC.photoCount() : 4;   // 4, or 6 / 9 in 단체 모드
+    return Array.isArray(st.selected) && st.selected.length === n && st.selected.every((i) => st.shots && st.shots[i]);
   };
   function captureNow(via) {
     if (!enabledNow()) return Promise.resolve(null);
@@ -277,6 +292,7 @@
     const st = MC.state;
     return canvasToBlob(c, 'image/jpeg', 0.92)
       .then((b) => b && makeThumb(c, c.width, c.height).then((t) => add(b, { w: c.width, h: c.height, thumb: t, layout: st.cfg.layout, edition: st.edition, via })))
+      .then((it) => { if (it && it.id) lastId = it.id; return it; })
       .catch((e) => {
         lastSig = '';
         if (isQuota(e)) toast('기기 저장 공간이 부족해서 갤러리에 담지 못했어요. 갤러리에서 안 쓰는 사진을 지워 주세요');
@@ -302,7 +318,9 @@
     if (!MC.onScreen || !MC.onScreen('s-edit') || !enabledNow()) return;
     clearTimeout(pending); pending = setTimeout(() => { pending = null; captureNow('save'); }, 700);
   }
-  MC.hooks.onReset.push(() => { lastSig = ''; });
+  MC.hooks.onReset.push(() => { lastSig = ''; lastId = null; });
+  // The item stored for the editor's result most recently; current = the editor still shows that same result.
+  function lastCaptured() { return lastId ? { id: lastId, current: !!lastSig && sigNow() === lastSig } : null; }
 
   // When an account is deleted, its photos stay on this device (auth.js promises that) under 'local'.
   let lastReal = null;
@@ -319,7 +337,7 @@
 
   MC.library = {
     available: HAS_IDB, MAX_ITEMS,
-    owner, add, list, get, remove, clear, count, owners, move, estimate, persist, persisted,
+    owner, add, list, get, update, remove, clear, count, owners, move, estimate, persist, persisted, lastCaptured,
     onChange(fn) { cbs.add(fn); return () => cbs.delete(fn); },
     captureNow, sync,
     _t: { sigNow, enabledNow, reset: () => { lastSig = ''; dbp = null; } }

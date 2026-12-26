@@ -110,11 +110,13 @@
   /* ---------------- clips for the current selection ---------------- */
   function clipsFor() {
     finishPending();
-    const st = MC.state; if (!st || !Array.isArray(st.selected) || st.selected.length !== 4) return null;
+    const st = MC.state; if (!st || !Array.isArray(st.selected) || st.selected.length !== nPhotos()) return null;
     const out = st.selected.map((i) => { const c = M.clips[i]; return c && st.shots && c.shot === st.shots[i] ? c : null; });
     return out.every(Boolean) ? out : null;
   }
   function available() { return !!clipsFor(); }
+  // photos in the frame: 4, or 6 / 9 with the core's 단체 모드 (MC.photoCount)
+  function nPhotos() { try { return typeof MC.photoCount === 'function' ? MC.photoCount() : 4; } catch (e) { return 4; } }
   function whyNot() {
     const st = MC.state || {};
     if (document.body.classList.contains('duo-guest')) return '같이 찍기에서는 촬영 버튼을 누른 쪽에서 만들 수 있어요.';
@@ -147,7 +149,10 @@
       draw(t, target) {
         clips.forEach((cl, k) => {
           let fr = cl.frames[Math.max(0, Math.min(LEN - 1, t))];
-          if (p) { const key = cl.id + ':' + t; if (!fcache.has(key)) fcache.set(key, applyFilter(fr, p)); fr = fcache.get(key); }
+          // 배경 바꾸기 · 보정 (js/photofx.js), before the filter as for the photos
+          const fx = MC.photofx && typeof MC.photofx.motionFrame === 'function' ? MC.photofx : null;
+          if (fx) { try { const o = fx.motionFrame(st.selected[k], fr, cl.id + ':' + t); if (o) fr = o; } catch (e) { /* keep the original frame */ } }
+          if (p) { const key = cl.id + ':' + t + (fx ? ':' + fx.sig() : ''); if (!fcache.has(key)) fcache.set(key, applyFilter(fr, p)); fr = fcache.get(key); }
           slot[k].getContext('2d').putImageData(fr, 0, 0);
         });
         const c = target || document.createElement('canvas');
@@ -160,7 +165,8 @@
   function rgba(c) { return c.getContext('2d').getImageData(0, 0, c.width, c.height).data; }
   function sig() {
     const st = MC.state, cl = clipsFor();
-    try { return JSON.stringify([st.cfg, st.stickers, st.selected, cl ? cl.map((c) => c.id) : null, !!st.bgImg]); } catch (e) { return String(Math.random()); }
+    const extra = [MC.photofx && MC.photofx.sig ? MC.photofx.sig() : '', MC.doodle && MC.doodle.sig ? MC.doodle.sig() : ''];   // 보정·배경 / 낙서 changes
+    try { return JSON.stringify([st.cfg, st.stickers, st.selected, cl ? cl.map((c) => c.id) : null, !!st.bgImg, extra]); } catch (e) { return String(Math.random()); }
   }
   function gifScale(L, shrink) { return Math.min(640 / L.W, 960 / L.H, Math.sqrt(380000 / (L.W * L.H))) * (shrink || 1); }
   const yieldUI = () => new Promise((r) => setTimeout(r, 0));

@@ -297,7 +297,8 @@
       chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'mca-chip';
-      chip.addEventListener('click', () => openSheet());
+      // signed in → 내 계정 page (설정 > 계정: profile, credits, purchases, sales) when js/account.js is loaded
+      chip.addEventListener('click', () => { if (isReal(B.user()) && MC.account && typeof MC.account.open === 'function') MC.account.open('profile'); else openSheet(); });
       slot.insertBefore(chip, slot.firstChild);
     }
     const u = user === undefined ? B.user() : user;
@@ -335,7 +336,8 @@
       const store = platform === 'android' ? 'Google Play' : platform === 'ios' ? 'App Store' : '앱스토어·Google Play';
       card.innerHTML = `${close}<h2 id="mcaTitle">계정을 삭제할까요?</h2>
         <div class="mca-warn">삭제하면 되돌릴 수 없어요.
-          <ul><li>로그인 정보와 서버에 있는 이용권 기록이 모두 지워져요.</li>
+          <ul><li>로그인 정보, 프로필과 서버에 있는 이용권 기록이 모두 지워지고, 프레임 마켓에 올린 프레임은 내려가요.</li>
+          ${MC.wallet && MC.wallet.deleteNote && MC.wallet.deleteNote() ? '<li>' + esc(MC.wallet.deleteNote()) + '</li>' : ''}
           <li>${esc(store)} 구독은 계정을 지워도 <b>자동으로 해지되지 않아요</b>. 구독 관리에서 따로 해지해 주세요.</li>
           <li>찍은 사진은 서버에 저장되지 않아서, 기기에 저장한 사진은 그대로 남아요.</li></ul></div>
         <div class="mca-row"><button class="secondary" data-a="back">취소</button><button class="primary mca-del" data-a="delete-yes">계정 삭제</button></div>
@@ -346,7 +348,7 @@
       const p = providerOf(u) || 'user';
       card.innerHTML = `${close}<h2 id="mcaTitle">내 계정</h2>
         <div class="mca-me"><span class="mca-av p-${esc(p)}">${ICON[p] || ICON.user}</span><span style="min-width:0"><b>${esc(nameOf(u))}</b><small>${PROVIDERS[p] ? esc(PROVIDERS[p].label) + '로 로그인했어요' : '로그인했어요'}</small></span></div>
-        <div class="mca-row"><button class="secondary" data-a="signout">로그아웃</button></div>
+        <div class="mca-row">${MC.account && MC.account.open ? '<button class="secondary" data-a="account">내 정보 · 크레딧</button>' : ''}<button class="secondary" data-a="signout">로그아웃</button></div>
         <button class="mca-danger" data-a="delete">계정 삭제</button>
         <p class="mca-msg" aria-live="polite"></p>`;
     } else {
@@ -391,6 +393,7 @@
     if (a === 'signin') return signIn(b.dataset.p);
     if (a === 'back') { view = isReal(B.user()) ? 'me' : 'login'; return draw(); }
     if (a === 'signout') return signOut();
+    if (a === 'account') { closeSheet(); try { MC.account.open('profile'); } catch (err) { /* ignore */ } return; }
     if (a === 'delete') { view = 'delete'; return draw(); }
     if (a === 'delete-yes') return deleteAccount();
     if (a === 'manage') { try { MC.billing.manage(); } catch (err) { /* ignore */ } return; }

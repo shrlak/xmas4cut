@@ -23,7 +23,28 @@ if (!MC || !MC.hooks) return;
 
 const DRAFT_KEY = 'momentcut:frametab:draft';
 const PREF_KEY = 'momentcut:frametab:v1';
-const LAYS = [['strip', '세로'], ['wide', '가로'], ['square', '사각형']];
+// [id, shape name, photos]; 단체 모드 in the core adds 6컷 (세로 · 가로) and 9컷 (사각형)
+const LAYS = (Array.isArray(MC.LAYOUTS) && MC.LAYOUTS.length) ? MC.LAYOUTS.map(l => [l.id, l.name, l.n]) : [['strip', '세로', 4], ['wide', '가로', 4], ['square', '사각형', 4]];
+const layN = v => (LAYS.find(x => x[0] === v) || LAYS[0])[2];
+const COUNTS = [...new Set(LAYS.map(x => x[2]))];
+const layLabel = v => { try { if (typeof MC.layoutName === 'function') return MC.layoutName(v); } catch (e) {} return (LAYS.find(x => x[0] === v) || LAYS[0])[1]; };
+// same shape in another photo count (세로 → 세로); 6컷 has no 사각형 (→ 세로)
+const layForCount = (n, from) => { const nm = (LAYS.find(x => x[0] === from) || LAYS[0])[1], list = LAYS.filter(x => x[2] === n);
+  return (list.find(x => x[1] === nm) || (nm === '사각형' && list.find(x => x[1] === '세로')) || list[0] || LAYS[0])[0]; };
+// 사진 수 + 모양 segments for a preview layout (frame editor stage bar, 내 프레임 grid)
+function layControls(get, set, label) {
+  const shape = h('div', {class:'seg ft-seg ft-lay', role:'group', 'aria-label':label + ' 모양'},
+    LAYS.map(([v, t]) => h('button', {type:'button', 'data-v':v, text:t, 'aria-label':layLabel(v), onclick:() => set(v)})));
+  const count = COUNTS.length > 1 ? h('div', {class:'seg ft-seg ft-cnt', role:'group', 'aria-label':label + ' 사진 수'},
+    COUNTS.map(n => h('button', {type:'button', 'data-v':String(n), text:n + '컷', onclick:() => { if (layN(get()) !== n) set(layForCount(n, get())); }}))) : null;
+  const sync = () => {
+    const cur = get(), n = layN(cur);
+    for (const b of shape.children) { const on = b.dataset.v === cur; b.hidden = layN(b.dataset.v) !== n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    if (count) for (const b of count.children) { const on = +b.dataset.v === n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  };
+  sync();
+  return {els:[count, shape].filter(Boolean), sync};
+}
 const SVG = {
   theme:'<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
   bg:'<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 15l5-5 4 4 3-3 5 5"/>',
@@ -84,7 +105,8 @@ function plural(n, w) { return `${w} ${n}개`; }
 let samples = null;
 function sampleImages() {
   if (samples) return samples;
-  const looks = [['#f3c6cf', '#e9a2b4', 1], ['#c7dcf2', '#9ab9e3', 2], ['#cfe8d4', '#9fcfae', 3], ['#f6e2b6', '#eec37e', 2]];
+  const looks = [['#f3c6cf', '#e9a2b4', 1], ['#c7dcf2', '#9ab9e3', 2], ['#cfe8d4', '#9fcfae', 3], ['#f6e2b6', '#eec37e', 2],
+    ['#e2d4f3', '#c3aee6', 3], ['#f6d3c2', '#eeb196', 2], ['#cde9ec', '#9fd0d6', 3], ['#f1e7c9', '#e0cf98', 1], ['#d9e6c6', '#b8d39a', 3]];   // 9: enough for 9컷
   samples = looks.map(([a, b, n], i) => {
     const c = document.createElement('canvas'); c.width = 400; c.height = 300;
     const x = c.getContext('2d');
@@ -111,7 +133,7 @@ function sampleImages() {
   });
   return samples;
 }
-function mineAvailable() { const st = MC.state; return !!(st && Array.isArray(st.selected) && st.selected.length === 4 && st.selected.every(i => st.shots && st.shots[i])); }
+function mineAvailable() { const st = MC.state, n = typeof MC.photoCount === 'function' ? MC.photoCount() : 4; return !!(st && Array.isArray(st.selected) && st.selected.length === n && st.selected.every(i => st.shots && st.shots[i])); }
 function previewImages() {
   if (E && E.photos === 'mine' && mineAvailable()) { try { return MC.images(); } catch (e) {} }
   return sampleImages();
@@ -226,8 +248,25 @@ function endSession(keepIds) {
   if (gone.length) S.dropImages(gone);
 }
 function resolvedName() { return (E.name.trim() || E.defName || '내 프레임').slice(0, 30); }
+// js/billing.js: a new frame uses one purchased frame (editing a saved one is free). Without billing: always free.
+const frameBill = () => (MC.billing && MC.billing.frames) || null;
+function frameFree() { const f = frameBill(); if (!f || typeof f.left !== 'function') return true; try { return f.left() > 0; } catch (e) { return true; } }
+async function frameGate() { const f = frameBill(); if (!f || typeof f.need !== 'function') return true; try { return !!(await f.need()); } catch (e) { return false; } }
+function frameClaim(id) { const f = frameBill(); if (f && typeof f.claim === 'function') { try { f.claim(id); } catch (e) {} } }
+function frameHint() {
+  const f = frameBill();
+  if (!f || typeof f.left !== 'function') return '';
+  const left = f.left();
+  if (left === Infinity) return '';
+  return left > 0 ? `저장할 수 있는 새 프레임 ${left}개` : `${f.note()}`;
+}
 async function save(asNew) {
   if (!E) return false;
+  const creating = !(E.id && !asNew && S.getFrame(E.id));
+  if (creating && !frameFree()) {
+    if (!(await frameGate())) { toast('프레임을 구매하면 저장할 수 있어요. 만든 내용은 그대로 있어요.'); return false; }
+    if (!E) return false;
+  }
   const cfg = S.sanitizeCfg(clone(E.cfg));
   if (!cfg) { toast('저장하지 못했어요'); return false; }
   cfg.layout = E.cfg.layout;
@@ -250,6 +289,7 @@ async function save(asNew) {
   if (!fr) {
     fr = {id:S.uid(), name, at:Date.now(), cfg};
     if (!S.addFrame(fr)) return false;
+    frameClaim(fr.id);
   }
   const savedId = fr.id;
   endSession(S.overlayIds(cfg));
@@ -779,7 +819,8 @@ let topEls = {};
 function syncTop() {
   if (!E || !topEls.dirty) return;
   const d = isDirty();
-  topEls.dirty.textContent = !E.id ? '새 프레임' : d ? '저장 안 됨' : '저장됨';
+  const f = frameBill();
+  topEls.dirty.textContent = !E.id ? (f && typeof f.left === 'function' && f.left() <= 0 ? `새 프레임 · 저장할 때 ${f.price()}` : '새 프레임') : d ? '저장 안 됨' : '저장됨';
   topEls.dirty.classList.toggle('warn', !!(E.id && d));
   if (topEls.undo) topEls.undo.disabled = !E.undo.length;
 }
@@ -806,14 +847,12 @@ function renderEdit() {
   cv.addEventListener('keydown', onKey);
   wrapEl = h('div', {class:'ft-cwrap'}, cv);
   topEls.undo = h('button', {type:'button', class:'secondary ft-sm ft-undo', 'aria-label':'되돌리기', title:'되돌리기 (Ctrl+Z)', onclick:undo}, h('span', {'aria-hidden':'true', text:'↶'}), h('span', {class:'lg', text:'되돌리기'}));
-  const laySeg = h('div', {class:'seg ft-seg ft-lay', role:'group', 'aria-label':'미리보기 모양'},
-    LAYS.map(([v, t]) => h('button', {type:'button', 'data-v':v, text:t, 'aria-pressed':c.layout === v ? 'true' : 'false', class:c.layout === v ? 'on' : '',
-      onclick:() => { E.cfg.layout = v; for (const b of laySeg.children) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } changed(); drawNow(); if (E.group === 'art' || E.group === 'slot') buildPanel(); }})));
+  const layCtl = layControls(() => E.cfg.layout, v => { E.cfg.layout = v; layCtl.sync(); changed(); drawNow(); if (E.group === 'art' || E.group === 'slot') buildPanel(); }, '미리보기');
   const photoSeg = mineAvailable() ? h('div', {class:'seg ft-seg ft-photos', role:'group', 'aria-label':'미리보기 사진'},
     [['sample', '샘플'], ['mine', '내 사진']].map(([v, t]) => h('button', {type:'button', 'data-v':v, text:t, class:E.photos === v ? 'on' : '', 'aria-pressed':E.photos === v ? 'true' : 'false',
       onclick:ev => { E.photos = v; for (const b of ev.currentTarget.parentNode.children) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } drawNow(); }}))) : null;
   const stage = h('div', {class:'ft-stage'},
-    h('div', {class:'ft-stagebar'}, laySeg, photoSeg, topEls.undo), wrapEl,
+    h('div', {class:'ft-stagebar'}, ...layCtl.els, photoSeg, topEls.undo), wrapEl,
     h('div', {class:'small ft-hint', text:'글자와 스티커는 미리보기에서 끌어서 옮겨요'}));
   // tools
   const tabs = h('div', {class:'ft-groups', role:'tablist', 'aria-label':'꾸미기 도구'},
@@ -834,7 +873,7 @@ function renderEdit() {
 }
 function cardThumb(fr) {
   const c = document.createElement('canvas');
-  const lay = gridLay || liveLayout(), sc = lay === 'strip' ? 0.2 : lay === 'wide' ? 0.2 : 0.3;
+  const lay = gridLay || liveLayout(), sc = lay === 'strip' || lay === 'wide' || lay === 'grid6w' ? 0.2 : lay === 'grid6' ? 0.24 : 0.3;
   S.renderPreview(c, fr.cfg, {scale:sc, layout:lay, images:sampleImages()});
   return c;
 }
@@ -854,9 +893,10 @@ function renderGrid() {
     const fr = await S.importText(text); if (fr) { renderGridSoon(); flashCard(fr.id); }
   });
   const head = h('div', {class:'ft-ghead'},
-    h('div', {class:'ft-gtitle'}, h('h2', {id:'ftTitle', text:'내 프레임'}), h('p', {text:`${list.length}/${S.consts.MAX}개 · 만든 프레임을 고치거나 바로 찍어요`})),
+    h('div', {class:'ft-gtitle'}, h('h2', {id:'ftTitle', text:'내 프레임'}), h('p', {text:`${list.length}/${S.consts.MAX}개 · 만든 프레임을 고치거나 바로 찍어요`}),
+      frameHint() ? h('p', {class:'ft-pricehint', text:frameHint()}) : null),
     h('div', {class:'ft-gact'},
-      h('div', {class:'seg ft-seg ft-lay', role:'group', 'aria-label':'미리보기 모양'}, LAYS.map(([v, t]) => h('button', {type:'button', 'data-v':v, text:t, class:lay === v ? 'on' : '', 'aria-pressed':lay === v ? 'true' : 'false', onclick:() => { gridLay = v; render(); }}))),
+      ...layControls(() => lay, v => { gridLay = v; render(); }, '미리보기').els,
       imp,
       btn('공유 코드', async () => {
         const code = await askText('공유 코드로 불러오기', '', '받은 공유 코드', 40000);
@@ -872,7 +912,10 @@ function renderGrid() {
     const more = h('button', {type:'button', class:'ft-more', 'aria-haspopup':'menu', 'aria-expanded':'false', 'aria-label':fr.name + ' 더 보기', text:'⋯'});
     more.addEventListener('click', () => openMenu(more, [
       ['이름 바꾸기', async () => { const n = await askText('새 이름을 적어 주세요', fr.name, '프레임 이름'); if (n != null && S.renameFrame(fr.id, n)) renderGridSoon(); }],
-      ['복제', () => { const c = S.duplicateFrame(fr.id); if (c) { renderGridSoon(); flashCard(c.id); } }],
+      ['복제', () => {
+        const go = () => { const c = S.duplicateFrame(fr.id); if (c) { frameClaim(c.id); renderGridSoon(); flashCard(c.id); } };
+        if (frameFree()) go(); else frameGate().then(ok => { if (ok) go(); });
+      }],
       ['파일로 내보내기', () => S.exportFrame(fr)],
       ['공유 코드 복사', () => S.copyShareCode(fr)],
       ['지우기', async () => {
@@ -977,6 +1020,7 @@ function mount(container) {
   window.addEventListener('keydown', onGlobalKey);
   document.addEventListener('pointerdown', onDocDown, true);
   unsub.push(S.onChange(() => { if (mode === 'grid') renderGridSoon(); }));
+  if (MC.billing && typeof MC.billing.onChange === 'function') unsub.push(MC.billing.onChange(() => { if (mode === 'grid') renderGridSoon(); else syncTop(); }));
   unsub.push(S.onRedraw(() => { if (mode === 'edit') drawSoon(); else renderGridSoon(); }));
   if (!E) mode = 'grid';
   render();
@@ -1071,6 +1115,8 @@ function installCss() {
 .ft-gtitle p{margin:4px 0 0;color:var(--mc-muted);font-size:var(--mc-fs-sm)}
 .ft-gact{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ft-gact .ft-lay{min-width:220px}
+.ft .seg.ft-seg button[hidden]{display:none}
+.ft-gact .ft-cnt,.ft-stagebar .ft-cnt{flex:0 0 auto}
 .ft-draft{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;margin-bottom:14px;border:1px solid var(--mc-gold);border-radius:var(--mc-r-md);background:var(--mc-sel-bg);font-size:var(--mc-fs-sm)}
 .ft-draft span{flex:1 1 220px}
 .ft-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
