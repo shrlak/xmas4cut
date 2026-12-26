@@ -502,5 +502,8 @@ MC.onReady(() => {
   addEventListener('pagehide', saveMeta);
   checkRecovery().catch((e) => console.warn('recovery', e));
 });
-MC.event = { resetSession, isOn: () => !!ev.on, _t: { printPhoto, restore, offerRecovery, tick, hashPin, checkPin, ev: () => ev, setEv: (o) => { ev = o; applyEvent() } } };
+MC.event = { resetSession, isOn: () => !!ev.on,
+  // for js/shell.js (설정 > 행사 모드): the same entry as the 🔒 행사 모드 button / header badge (PIN logic stays here)
+  open: () => (ev.on ? onBadge() : onEntry()), options: () => ({ on: !!ev.on, idle: +ev.idle || 60, lock: !!ev.lock }),
+  _t: { printPhoto, restore, offerRecovery, tick, hashPin, checkPin, ev: () => ev, setEv: (o) => { ev = o; applyEvent() } } };
 })();

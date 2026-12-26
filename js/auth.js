@@ -423,6 +423,9 @@
     user: () => B.user(),
     signedIn: () => isReal(B.user()),
     signIn, signOut, deleteAccount,
+    // for js/shell.js (설정 > 계정): providers in sheet order and their marks (static SVG strings)
+    providers: () => orderedProviders().map((p) => ({ id: p, label: PROVIDERS[p].label, button: PROVIDERS[p].button })),
+    icon: (p) => ICON[p] || ICON.user, nameOf: (u) => nameOf(u), providerOf: (u) => providerOf(u),
     _handleCallback: handleCallback, _providerOf: providerOf, _nameOf: nameOf, _redeem: redeem
   };
 })();

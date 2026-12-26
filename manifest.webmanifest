@@ -1,0 +1,46 @@
+{
+  "id": "./",
+  "name": "Moment Cut",
+  "short_name": "Moment Cut",
+  "description": "카메라로 찍는 네컷 포토부스. 8장을 찍고 4장을 골라 프레임과 스티커로 꾸며 저장하고 휴대폰으로 바로 받아요.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0b1230",
+  "background_color": "#0b1230",
+  "categories": [
+    "photo",
+    "entertainment",
+    "lifestyle"
+  ],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

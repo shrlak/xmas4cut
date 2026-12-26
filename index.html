@@ -4,10 +4,32 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Moment Cut</title>
-<meta name="description" content="카메라로 찍는 크리스마스·설날 네컷 포토부스">
+<meta name="description" content="카메라로 찍는 네컷 포토부스 · Moment Cut">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <meta name="theme-color" content="#0b1230">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Moment Cut">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="canonical" href="https://shrlak.github.io/xmas4cut/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Moment Cut">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="Moment Cut · 네컷 포토부스">
+<meta property="og:description" content="카메라로 찍고, 4장을 골라 프레임으로 꾸미고, 휴대폰으로 바로 받는 네컷 포토부스">
+<meta property="og:url" content="https://shrlak.github.io/xmas4cut/">
+<meta property="og:image" content="https://shrlak.github.io/xmas4cut/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="금색 네컷 필름 마크와 Moment Cut 글자">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Moment Cut · 네컷 포토부스">
+<meta name="twitter:description" content="카메라로 찍고, 4장을 골라 프레임으로 꾸미고, 휴대폰으로 바로 받는 네컷 포토부스">
+<meta name="twitter:image" content="https://shrlak.github.io/xmas4cut/og-image.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"%3E%3Cdefs%3E%3ClinearGradient id="b" x1="0" y1="0" x2=".5" y2="1"%3E%3Cstop offset="0" stop-color="%23232b60"/%3E%3Cstop offset=".55" stop-color="%232c2457"/%3E%3Cstop offset="1" stop-color="%235c2559"/%3E%3C/linearGradient%3E%3ClinearGradient id="g" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="%23ffdf8c"/%3E%3Cstop offset="1" stop-color="%23c48c28"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="64" height="64" rx="15" fill="url%28%23b%29"/%3E%3Cg transform="rotate%288 32 32%29"%3E%3Crect x="22" y="8" width="20" height="48" rx="2.6" fill="url%28%23g%29"/%3E%3Cg fill="%23181a3a"%3E%3Crect x="24.2" y="10.2" width="15.6" height="7.75" rx=".8"/%3E%3Crect x="24.2" y="20.15" width="15.6" height="7.75" rx=".8"/%3E%3Crect x="24.2" y="30.1" width="15.6" height="7.75" rx=".8"/%3E%3Crect x="24.2" y="40.05" width="15.6" height="7.75" rx=".8"/%3E%3Ccircle cx="32" cy="51.9" r="3.2"/%3E%3C/g%3E%3Ccircle cx="32" cy="51.9" r="2.2" fill="%23f2c14e"/%3E%3Ccircle cx="32" cy="51.9" r=".9" fill="%23181a3a"/%3E%3C/g%3E%3C/svg%3E">
 <!-- UI: IBM Plex Sans KR · brand: Playfair Display · display: Song Myung. Dancing Script, Gaegu, Jua, Mountains of Christmas, Nanum Brush Script are used by the photo canvas. -->
 <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Gaegu:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600&family=Jua&family=Mountains+of+Christmas:wght@700&family=Playfair+Display:ital,wght@0,600;1,500;1,700&family=Nanum+Brush+Script&family=Song+Myung&display=swap" rel="stylesheet">
@@ -1843,6 +1865,9 @@ function boot(){const go=()=>{init();MC._ready=true;const cbs=MC._readyCbs.splic
 <script src="js/gallery.js"></script>
 <script src="js/duo.js"></script>
 <script src="js/native.js"></script>
+<script src="js/library.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/pwa.js"></script>
 <script>window.MC&&window.MC._extLoaded()</script>
 </body>
 </html>

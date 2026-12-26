@@ -46,3 +46,10 @@ beep(f), flash(), countdown(), confirmLeave(), printImg(), openShare(), PRESETS,
 - `getLayout(type, cfg)` honours optional `cfg.slotGap`, `cfg.slotMargin`; `drawPhoto` honours `cfg.slotRadius`, `cfg.slotBorder`, `cfg.slotShadow`.
 - `MC.ART` — the drawn sticker set.
 - `MC.backend` (`configured`, `session()`, `user()` → `{id, is_anonymous, provider, name, email, photo}`, `onUser()`, `invoke()`), `MC.getIceServers()`, `MC.rooms.create/join/message`, `MC.auth` — see js/backend.js, js/auth.js, server/ (Cloudflare Worker) and firebase/README.md (Firebase Auth). With js/backend-config.js unconfigured, everything falls back to the old behaviour.
+
+## Added 2026-12-26 (app shell)
+
+- `js/library.js` → `MC.library`: on-device gallery (IndexedDB `momentcut-library`), grouped by owner (`'u:'+uid` when signed in with a real account, else `'local'`). `add(blob, meta)`, `list(owner?)`, `get(id)`, `remove(ids)`, `clear({owner}|{all:true})`, `count({all}?)`, `owners()`, `move(from,to)`, `estimate()`, `persist()`, `persisted()`, `onChange(fn)`, `captureNow(via)`. Finished 4-cuts are stored automatically (JPEG 0.92 + thumbnail) after clicks on `#saveBtn #jpgBtn #qrBtn #copyBtn #printBtn` and Ctrl+S; one copy per unique result; skipped in 행사 모드, in the frame generator, and on `?get` / `?join`.
+- `MC.library.sync` — cloud sync hook, **off**: `register(adapter {upload(item, blob), remove(ids)})`; runs only when `MC_CONFIG.CLOUD_SYNC === true` and the user is signed in.
+- `js/shell.js` → `MC.shell`: bottom tab bar (촬영 · 프레임 · 갤러리 · 촬영 옵션 · 설정) and screens `s-library`, `s-shootopts`, `s-settings`. `go(tab)`, `update()`, `tab()`, `saveFormat()`, `setSaveFormat('png'|'jpg')`, `addSettingsSection(title, node)` (for later settings). Body classes: `mc-tabs` (bar visible), `mc-framegen` (editor shows sample photos), `mc-shooting`. CSS var `--mc-tabbar-h`.
+- Small exports for the shell: `MC.event.open()` (same as the 🔒 행사 모드 button / badge), `MC.event.options()`; `MC.auth.providers()`, `MC.auth.icon(p)`, `MC.auth.nameOf(u)`, `MC.auth.providerOf(u)`; `MC._studio.clearFrames()`, `MC._studio.count()`.

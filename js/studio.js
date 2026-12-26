@@ -1458,5 +1458,8 @@ MC._studio = {sanitizeCfg, sanitizeFrame, logoBox, loadFrames, addFrame, applyFr
   makeTemplate, onOverlayFile, removeOverlay, setOverlayPos, setFx, setSlot, setSlotBorder, addText, setTxt, hitText, pinStickers, unpinStickers,
   makeShareCode, readShareCode, copyShareCode, loadShareCode, getOverlay, putImage, readImageData, inUse, deleteFrame,
   caps:() => ({layer:HAS_LAYER, slots:HAS_SLOTS}), select:id => { selTxt = id; },
-  setPro:v => { pro = v; }};
+  setPro:v => { pro = v; },
+  // for js/shell.js (설정 > 데이터): remove every saved frame and its frame pictures, without asking (the caller confirms)
+  clearFrames:() => { const list = loadFrames(); if (!storeFrames([])) return false; refreshLists(); dropImages(list.flatMap(fr => overlayIds(fr.cfg))); return list.length; },
+  count:() => loadFrames().length};
 })();
