@@ -336,7 +336,7 @@
   .tabs button:hover{color:var(--mc-text)}
   .tabs button.on{color:var(--mc-text);font-weight:600;border-bottom-color:var(--mc-gold)}
   .tabs button:focus-visible{outline-offset:-3px;border-radius:var(--mc-r-xs)}
-  .tabbody{overflow:auto;padding:18px 18px 4px;flex:1}
+  .tabbody{overflow:auto;padding:18px 18px 4px;flex:1 1 auto;min-height:min(300px,42vh)}
   .tab{display:none}
   .tab.on{display:block}
   .panel section{margin-bottom:20px}
@@ -379,7 +379,7 @@
   .file span{display:inline-flex;align-items:center;gap:6px;min-height:44px;background:var(--mc-surface);border:1px dashed var(--mc-border-strong);border-radius:var(--mc-r-sm);padding:9px 14px;font-size:var(--mc-fs-sm);font-weight:500;cursor:pointer;transition:background .15s,border-color .15s}
   .file span:hover{background:var(--mc-surface-hover);border-color:rgba(242,193,78,.6)}
   .file:focus-within span{outline:2px solid var(--mc-focus);outline-offset:3px}
-  .bottom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:14px 18px 0;border-top:1px solid var(--mc-border)}
+  .bottom{flex:0 1 auto;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:14px 18px 0;border-top:1px solid var(--mc-border)}
   .bottom .primary{grid-column:1/-1;padding:13px;min-height:50px;font-size:var(--mc-fs-lg)}
   .bottom .secondary{font-size:var(--mc-fs-sm);padding:9px 8px;border-radius:var(--mc-r-sm)}
   .bottom .qrbtn{grid-column:1/-1;padding:13px}
