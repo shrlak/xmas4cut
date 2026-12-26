@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Merry Cut · 크리스마스 네컷</title>
+<title>Moment Cut · 크리스마스 · 설날 네컷</title>
 <meta name="description" content="웹캠으로 찍는 크리스마스 네컷 포토부스">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -246,7 +246,7 @@
 <canvas id="snow"></canvas>
 <div class="app">
   <header>
-    <div class="logo" id="home" title="처음으로"><span id="logoName">Merry Cut</span> <small id="logoSmall">크리스마스 · 설날 네컷</small></div>
+    <div class="logo" id="home" title="처음으로"><span id="logoName">Moment Cut</span> <small id="logoSmall">크리스마스 · 설날 네컷</small></div>
     <div class="hdr-btns">
       <button class="iconbtn" id="edBtn" title="크리스마스와 새해 중 다시 고르기">🔁 에디션 바꾸기</button>
       <button class="iconbtn" id="fsBtn" title="전체 화면">⛶ 전체 화면</button>
@@ -257,7 +257,7 @@
     <!-- 0. loading + pick edition -->
     <section class="screen active" id="s-edition">
       <div class="edpick">
-        <h1 class="edlogo">Merry &amp; Happy Cut</h1>
+        <h1 class="edlogo">Moment Cut</h1>
         <p class="edsub">크리스마스 · 설날 네컷 포토부스</p>
         <div class="edload" id="edLoad">
           <div class="bar"><div id="edBar"></div></div>
@@ -266,8 +266,8 @@
         <div class="edchoices" id="edChoices" hidden>
           <p class="edq">어떤 네컷을 찍을까요?</p>
           <div class="edcards">
-            <button class="edcard xmas" data-ed="xmas"><canvas id="edPrevXmas"></canvas><b>🎄 크리스마스</b><span>Merry Cut · 눈 오는 밤과 캐럴</span></button>
-            <button class="edcard ny" data-ed="ny"><canvas id="edPrevNy"></canvas><b>🪁 설날</b><span>Happy Cut · 한지, 색동, 복주머니와 아리랑</span></button>
+            <button class="edcard xmas" data-ed="xmas"><canvas id="edPrevXmas"></canvas><b>🎄 크리스마스</b><span>눈 오는 밤과 캐럴</span></button>
+            <button class="edcard ny" data-ed="ny"><canvas id="edPrevNy"></canvas><b>🪁 설날</b><span>한지, 색동, 복주머니와 아리랑</span></button>
           </div>
         </div>
       </div>
@@ -275,7 +275,7 @@
 
     <section class="screen" id="s-intro">
       <div class="intro">
-        <h1 id="introTitle">Merry Cut</h1>
+        <h1 id="introTitle">Moment Cut</h1>
         <div class="sub" id="introSub">우리만의 크리스마스 네컷 ❄️</div>
         <div class="preview-strips" id="introStrips"></div>
         <p>프레임을 먼저 고르고, 웹캠으로 8장을 찍은 뒤<br>마음에 드는 4장을 골라 꾸미고 저장해요.</p>
@@ -460,7 +460,7 @@
     <!-- phone: receive -->
     <section class="screen" id="s-receive">
       <div class="recv">
-        <h2>Merry Cut</h2>
+        <h2>Moment Cut</h2>
         <div class="status" id="recvStatus">컴퓨터와 연결하고 있어요…</div>
         <div class="bar"><div id="recvBar"></div></div>
         <div id="recvList"></div>
@@ -523,9 +523,9 @@ const STICKERS_XMAS=['🎄','⭐','🎅','🤶','🦌','☃️','⛄','❄️','
 const STICKERS_NY=['🪁','🙇','💰','🐑','🐐','🌸','🌕','☀️','🥟','🍚','🥢','🍊','🍵','🎴','🎲','🧡','❤️','💛','💚','💙','✨','🌟','🙏','💪','🍀','🥰','😘','😎','😊','🤍','🎶','🎉'];
 const LIGHT_BGS=['candy','cream','whitesnow','pastel','hanji','plum','kitesky','saekdong','munsal','minhwa'];
 const ED={
-  xmas:{logo:'Merry Cut',small:'크리스마스 네컷',sub:'우리만의 크리스마스 네컷 ❄️',brand:'M E R R Y   C U T',first:'snownight',stickers:STICKERS_XMAS,
+  xmas:{logo:'Moment Cut',small:'크리스마스 네컷',sub:'우리만의 크리스마스 네컷 ❄️',brand:'M O M E N T   C U T',first:'snownight',stickers:STICKERS_XMAS,
     intro:[['snownight','strip',-5],['tartan','square',2],['pastel','strip',4],['candy','strip',-3]]},
-  ny:{logo:'Happy Cut',small:'설날 네컷',sub:'우리만의 설날 네컷 🪁',brand:'H A P P Y   C U T',first:'hanji',stickers:STICKERS_NY,
+  ny:{logo:'Moment Cut',small:'설날 네컷',sub:'우리만의 설날 네컷 🪁',brand:'M O M E N T   C U T',first:'hanji',stickers:STICKERS_NY,
     intro:[['hanji','strip',-5],['hanbok','square',2],['saekdong','strip',4],['moonnight','strip',-3]]},
 };
 const forEd=(arr,ed)=>arr.filter(x=>!x.ed||x.ed===(ed||state.edition));
@@ -537,7 +537,7 @@ const SEOLLAL={2027:[1,7]};
 /* ================= state ================= */
 const DEFAULT_CFG={layout:'strip',preset:'snownight',bg:'snownight',bgColor:'#2a4d7a',top:['moon'],corner:'none',bottom:'snowflakes',
   border:'line',borderColor:'#ffffff',titleText:'Merry Christmas',titleFont:'xmas',titleColor:'#ffffff',textColor:'#cfe0ff',
-  message:'우리의 크리스마스',dateOn:true,dateFmt:'dot',brandOn:true,brandText:'MERRY CUT',filter:'none',edition:'xmas'};
+  message:'우리의 크리스마스',dateOn:true,dateFmt:'dot',brandOn:true,brandText:'MOMENT CUT',filter:'none',edition:'xmas'};
 const NY_DEFAULT={...DEFAULT_CFG,v:2,edition:'ny',preset:'hanji',bg:'hanji',top:['clouds'],corner:'pouch',bottom:'pouch',border:'white',borderColor:'#ffffff',
   titleText:'새해 복 많이 받으세요',titleFont:'brush',titleColor:'#b3121f',textColor:'#5a4632',message:nextYear()+' '+ganji(nextYear()),dateFmt:'dot',brandText:'HAPPY NEW YEAR '+nextYear()};
 const state={edition:'xmas',stream:null,demo:false,timer:5,mirror:true,guide:false,sound:true,snow:true,videoBlob:null,videoExt:'webm',
@@ -547,7 +547,7 @@ function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('merrycut:v1')|
   ['timer','mirror','guide','sound'].forEach(k=>{if(k in p)state[k]=p[k]})}catch(e){}}
 function loadCfg(ed){try{let c=JSON.parse(localStorage.getItem('merrycut:cfg:'+ed)||'null');
     if(!c&&ed==='xmas'){const p=JSON.parse(localStorage.getItem('merrycut:v1')||'null');c=p&&p.cfg}
-    if(!c||(ed==='ny'&&c.v!==2))return null;const base=ed==='ny'?NY_DEFAULT:DEFAULT_CFG;c={...base,...c,edition:ed};if(!Array.isArray(c.top))c.top=[];
+    if(!c||(ed==='ny'&&c.v!==2))return null;const base=ed==='ny'?NY_DEFAULT:DEFAULT_CFG;c={...base,...c,edition:ed};if(c.brandText==='MERRY CUT')c.brandText='MOMENT CUT';if(!Array.isArray(c.top))c.top=[];
     const okBg=forEd(BGS,ed).some(b=>b.id===c.bg&&!b.hidden);if(!okBg){const P=PRESETS.find(x=>x.id===ED[ed].first);c.bg=P.bg}
     c.top=c.top.filter(t=>forEd(TOPS,ed).some(x=>x.id===t));
     if(!forEd(CORNERS,ed).some(x=>x.id===c.corner))c.corner='none';if(!forEd(BOTTOMS,ed).some(x=>x.id===c.bottom))c.bottom='none';
@@ -738,8 +738,8 @@ function receiveURL(id){return location.origin+location.pathname+'?get='+encodeU
 function drawQR(text){const q=qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount(),c=$('#qr'),x=c.getContext('2d'),q4=4,cell=Math.floor(c.width/(n+q4*2)),off=Math.floor((c.width-cell*n)/2);
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#111';for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(off+k*cell,off+r*cell,cell,cell)}
 async function buildFiles(){const c=exportCanvas();const photo=await new Promise(r=>c.toBlob(r,'image/png'));const st=stamp();const files=[];
-  if(photo)files.push({name:`merrycut-${st}.png`,type:'image/png',blob:photo});
-  if(state.videoBlob)files.push({name:`merrycut-${st}.${state.videoExt}`,type:state.videoBlob.type,blob:state.videoBlob});return files}
+  if(photo)files.push({name:`momentcut-${st}.png`,type:'image/png',blob:photo});
+  if(state.videoBlob)files.push({name:`momentcut-${st}.${state.videoExt}`,type:state.videoBlob.type,blob:state.videoBlob});return files}
 function sendTo(conn){let alive=true;conn.on('close',()=>alive=false);
   conn.on('open',async()=>{try{shareStatus('핸드폰이 연결됐어요. 보내는 중…');const files=await buildFiles();
     conn.send(JSON.stringify({t:'meta',files:files.map(f=>({name:f.name,type:f.type,size:f.blob.size}))}));
@@ -1417,12 +1417,12 @@ function exportCanvas(){const c=document.createElement('canvas');compose(c,state
 function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 function save(type){const c=exportCanvas();const jpg=type==='jpg';
   if(jpg){const x=c.getContext('2d');x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-over';x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}
-  c.toBlob(b=>{if(!b){toast('저장에 실패했어요');return}download(b,`merrycut-${stamp()}.${jpg?'jpg':'png'}`);toast('사진을 저장했어요 🎄')},jpg?'image/jpeg':'image/png',0.93)}
+  c.toBlob(b=>{if(!b){toast('저장에 실패했어요');return}download(b,`momentcut-${stamp()}.${jpg?'jpg':'png'}`);toast('사진을 저장했어요 🎄')},jpg?'image/jpeg':'image/png',0.93)}
 async function copyImg(){try{if(!window.ClipboardItem||!navigator.clipboard)throw new Error('no');const c=exportCanvas();const blob=new Promise(r=>c.toBlob(r,'image/png'));
   await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast('사진을 복사했어요. 카톡이나 메시지에 붙여 넣어 보세요')}catch(e){toast('이 브라우저에서는 복사가 안 돼요. 저장하기를 써 주세요')}}
 function printImg(){const c=exportCanvas();const im=$('#printImg');im.onload=()=>setTimeout(()=>window.print(),50);im.src=c.toDataURL('image/png')}
 async function saveRaw(){if(!state.shots.length)return;toast('원본 사진을 저장하고 있어요');
-  for(let i=0;i<state.shots.length;i++){await new Promise(r=>state.shots[i].toBlob(b=>{if(b)download(b,`merrycut-raw-${i+1}-${stamp()}.jpg`);r()},'image/jpeg',0.92));await sleep(350)}}
+  for(let i=0;i<state.shots.length;i++){await new Promise(r=>state.shots[i].toBlob(b=>{if(b)download(b,`momentcut-raw-${i+1}-${stamp()}.jpg`);r()},'image/jpeg',0.92));await sleep(350)}}
 
 /* ================= wiring ================= */
 function bindSeg(sel,fn){$$(sel+' button').forEach(b=>b.onclick=()=>{$$(sel+' button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.v)})}
@@ -1492,7 +1492,7 @@ function init(){
   // header
   $('#qrBtn').onclick=openShare;$('#shareClose').onclick=()=>$('#shareModal').hidden=true;
   $('#shareModal').onclick=e=>{if(e.target.id==='shareModal')$('#shareModal').hidden=true};
-  $('#vidBtn').onclick=()=>{if(!state.videoBlob){toast('8장을 한 번에 찍으면 촬영 영상이 생겨요');return}download(state.videoBlob,`merrycut-${stamp()}.${state.videoExt}`);toast('촬영 영상을 저장했어요 🎬')};
+  $('#vidBtn').onclick=()=>{if(!state.videoBlob){toast('8장을 한 번에 찍으면 촬영 영상이 생겨요');return}download(state.videoBlob,`momentcut-${stamp()}.${state.videoExt}`);toast('촬영 영상을 저장했어요 🎬')};
   $('#fsBtn').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){toast('전체 화면을 쓸 수 없어요')}};
   // keyboard
   addEventListener('keydown',e=>{const tag=document.activeElement&&document.activeElement.tagName;if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
