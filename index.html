@@ -56,8 +56,11 @@
   .edload .small{text-align:center}
   .edq{font-size:24px;color:var(--gold);margin:26px 0 18px}
   .edcards{display:flex;gap:28px;justify-content:center;flex-wrap:wrap}
-  .edcard{background:var(--panel);border:2px solid var(--line);border-radius:24px;padding:20px 30px 18px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:250px;transition:transform .15s,border-color .15s;font:inherit}
+  .edcard{background:var(--panel);border:2px solid var(--line);border-radius:24px;padding:20px 30px 18px;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(330px,44vw);box-sizing:border-box;text-align:center;transition:transform .15s,border-color .15s;font:inherit}
+  .edcard:focus{outline:none}
   .edcard:hover,.edcard:focus-visible{transform:translateY(-4px);border-color:var(--gold)}
+  .edcard canvas{max-width:100%}
+  .hdr-btns .iconbtn{width:150px;justify-content:center;text-align:center;box-sizing:border-box}
   .edcard canvas{height:min(46vh,340px);width:auto;border-radius:4px;box-shadow:0 12px 30px rgba(0,0,0,.45);margin-bottom:6px}
   .edcard b{font-size:26px;font-weight:normal}
   .edcard span{color:var(--muted);font-size:14px}
