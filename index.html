@@ -1093,11 +1093,11 @@ const BGS=[
     const g=46;for(let x=0;x<L.W;x+=g){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,L.H);ctx.stroke()}for(let y=0;y<L.H;y+=g){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(L.W,y);ctx.stroke()}
     ctx.lineWidth=1.6;for(let x=0;x<L.W;x+=g)for(let y=0;y<L.H;y+=g){ctx.beginPath();ctx.moveTo(x+g/2,y);ctx.lineTo(x+g,y+g/2);ctx.lineTo(x+g/2,y+g);ctx.lineTo(x,y+g/2);ctx.closePath();ctx.stroke()}}},
   {id:'minhwa',ed:'ny',name:'까치 민화',title:'#b3121f',text:'#4a3a28',draw(ctx,L,R){ctx.fillStyle='#efe2c4';ctx.fillRect(0,0,L.W,L.H);const k=Math.min(L.W,L.H)/600;
-    ctx.save();ctx.globalAlpha=0.55;ctx.strokeStyle='#4a2e22';ctx.lineWidth=10*k;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(L.W*0.9,L.H);ctx.quadraticCurveTo(L.W*0.8,L.H*0.6,L.W*0.95,L.H*0.2);ctx.stroke();
-    ctx.lineWidth=5*k;const tips=[];for(let i=0;i<5;i++){const yy=L.H*(0.25+i*0.15),xx=L.W*(0.88-(i%2)*0.05);const ex=xx-L.W*(0.2+R()*0.15),ey=yy-L.H*0.04;ctx.beginPath();ctx.moveTo(xx,yy);ctx.quadraticCurveTo((xx+ex)/2,yy-L.H*0.03,ex,ey);ctx.stroke();tips.push([ex,ey])}
-    tips.forEach(([x,y])=>{ctx.fillStyle='#2f5d3a';for(let j=0;j<9;j++){ctx.beginPath();ctx.ellipse(x+(R()-0.5)*60*k,y+(R()-0.5)*20*k,26*k,8*k,(R()-0.5)*0.6,0,7);ctx.fill()}});ctx.restore();
-    ctx.save();ctx.globalAlpha=0.5;magpie(ctx,tips[1][0],tips[1][1]-16*k,60*k);magpie(ctx,tips[3][0]+10*k,tips[3][1]-16*k,50*k,true);ctx.restore();
-    ctx.fillStyle='rgba(200,32,47,.22)';ctx.beginPath();ctx.arc(L.W*0.15,L.H*0.12,Math.min(L.W,L.H)*0.08,0,7);ctx.fill()}},
+    ctx.fillStyle='rgba(120,90,50,.07)';for(let i=0;i<L.W*L.H/2500;i++){ctx.beginPath();ctx.arc(R()*L.W,R()*L.H,R()*1.6,0,7);ctx.fill()}
+    ctx.fillStyle='rgba(200,32,47,.25)';ctx.beginPath();ctx.arc(L.W*0.86,L.H*0.07,Math.min(L.W,L.H)*0.07,0,7);ctx.fill();
+    const bough=(x,y,dir)=>{ctx.save();ctx.globalAlpha=0.45;ctx.strokeStyle='#4a2e22';ctx.lineCap='round';ctx.lineWidth=6*k;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+dir*70*k,y+30*k,x+dir*150*k,y+18*k);ctx.stroke();
+      [[0.35,8],[0.7,22],[1,18]].forEach(([t,dy])=>{const cx=x+dir*150*k*t,cy=y+dy*k;ctx.fillStyle='#2f5d3a';for(let j=0;j<7;j++){ctx.beginPath();ctx.ellipse(cx+(R()-0.5)*44*k,cy+(R()-0.5)*14*k,20*k,6*k,(R()-0.5)*0.6,0,7);ctx.fill()}});ctx.restore()};
+    bough(0,L.H*0.02,1);bough(L.W,L.H*0.03,-1);bough(0,L.H*0.97,1);bough(L.W,L.H*0.96,-1)}},
   {id:'custom',name:'단색',title:null,text:null,draw(ctx,L,R,cfg){ctx.fillStyle=cfg.bgColor;ctx.fillRect(0,0,L.W,L.H)}},
   {id:'image',name:'내 사진',title:'#ffffff',text:'#f3f3f3',hidden:true,draw(ctx,L,R,cfg,bgImg){if(!bgImg){ctx.fillStyle='#333';ctx.fillRect(0,0,L.W,L.H);return}
     drawCover(ctx,bgImg,{x:0,y:0,w:L.W,h:L.H});ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(0,0,L.W,L.H)}},
@@ -1155,11 +1155,11 @@ function drawTop(ctx,L,cfg){const k=L.k,top=L.slots[0].y,R=mulberry32(11);
     if(t==='obang')pennants(ctx,-6,L.W+6,top*0.18,top*0.22,Math.max(8,Math.round(L.W/42)),Math.min(top*0.42,18*k),OBANG);
     if(t==='clouds'){const n=Math.max(3,Math.round(L.W/170)),col=isLight(cfg)?'rgba(179,18,31,.55)':'rgba(242,193,78,.8)';for(let i=0;i<n;i++)cloudMotif(ctx,(i+0.5)/n*L.W,top*0.5,Math.min(top*0.5,26*k),col)}
     if(t==='lanterns'){const sz=Math.min(top*0.62,32*k);[L.W*0.22,L.W*0.78].forEach(x=>lantern(ctx,x,top*0.62,sz))}
-    if(t==='kites'){const sz=Math.min(top*0.42,22*k);[[L.W*0.12,0,-0.2],[L.W*0.5,2,0.1],[L.W*0.88,1,0.25]].forEach(([x,ci,r])=>kite(ctx,x,top*0.42,sz,OBANG[ci],r))}
+    if(t==='kites'){const sz=Math.min(Math.max(top*0.5,16*k),24*k);[[L.W*0.12,0,-0.2],[L.W*0.5,2,0.1],[L.W*0.88,1,0.25]].forEach(([x,ci,r])=>kite(ctx,x,top*0.42,sz,OBANG[ci],r))}
     if(t==='jogakbo')jogakbo(ctx,0,0,L.W,Math.min(top*0.28,16*k),mulberry32(11),0.9);
     if(t==='giwa')giwa(ctx,-4,L.W+4,0,Math.min(top*0.55,34*k));
     if(t==='norigae'){const sz=Math.min(top*0.6,36*k);[L.W*0.15,L.W*0.85].forEach((x,i)=>norigae(ctx,x,top*0.5,sz,i?'#2f6fd0':'#c8202f'))}
-    if(t==='magpie'){const sz=Math.min(top*0.5,32*k);magpie(ctx,L.W*0.82,top*0.5,sz);magpie(ctx,L.W*0.18,top*0.55,sz*0.85,true)}
+    if(t==='magpie'){const sz=Math.min(Math.max(top*0.9,26*k),40*k);magpie(ctx,L.W*0.82,top*0.5,sz);magpie(ctx,L.W*0.18,top*0.55,sz*0.85,true)}
     if(t==='plum'){plumBranch(ctx,-8,top*0.25,L.W*0.42,top*0.55,Math.min(k,top/45),R);plumBranch(ctx,L.W+8,top*0.3,L.W*0.66,top*0.5,Math.min(k,top/45)*0.8,R,'#ffffff')}
     if(t==='stars'){const n=Math.max(5,Math.round(L.W/90));for(let i=0;i<n;i++){const x=(i+0.5)/n*L.W,y=top*(0.35+0.25*Math.sin(i*1.7));star(ctx,x,y,Math.min(6*k,top*0.18)*(i%2?0.7:1),'#ffe08a')}}
   }}
