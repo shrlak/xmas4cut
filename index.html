@@ -239,6 +239,17 @@
     .panel{max-height:none}
     .pick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
+  @media (max-width:700px){
+    header{padding:10px 12px}
+    .logo{font-size:24px}.logo small{display:none}
+    .hdr-btns{gap:6px;flex-wrap:nowrap}.hdr-btns .iconbtn{width:112px;padding:7px 6px;font-size:12px;white-space:nowrap}
+    .edcards{flex-wrap:nowrap;gap:10px}
+    .edcard{width:calc(50vw - 22px);padding:12px 8px 12px;border-radius:18px;gap:4px}
+    .edcard canvas{height:min(40vh,300px)}
+    .edcard b{font-size:19px}.edcard span{font-size:12px;line-height:1.35}
+    .edlogo{font-size:clamp(40px,13vw,64px)!important}
+  }
+  body.no-fs #fsBtn{display:none}
   @media (prefers-reduced-motion:reduce){.count.pop,.flash.on{animation:none}}
 </style>
 </head>
@@ -522,6 +533,8 @@ const BORDERS=[{id:'none',name:'없음'},{id:'line',name:'얇은 선'},{id:'whit
 const STICKERS_XMAS=['🎄','⭐','🎅','🤶','🦌','☃️','⛄','❄️','🎁','🔔','🍪','🧦','🕯️','🎀','🍭','🧣','🧤','☕','🍰','🎉','💝','❤️','🥰','😘','😎','🤍','✨','🌟','💫','🐻','🐧','🦊'];
 const STICKERS_NY=['🪁','🙇','💰','🐑','🐐','🌸','🌕','☀️','🥟','🍚','🥢','🍊','🍵','🎴','🎲','🧡','❤️','💛','💚','💙','✨','🌟','🙏','💪','🍀','🥰','😘','😎','😊','🤍','🎶','🎉'];
 const LIGHT_BGS=['candy','cream','whitesnow','pastel','hanji','plum','kitesky','saekdong','munsal','minhwa'];
+const IS_TOUCH=(typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches)||(navigator.maxTouchPoints||0)>1;
+{const de=document.documentElement;if(de&&!(de.requestFullscreen||de.webkitRequestFullscreen))document.body.classList.add('no-fs')}
 const ED={
   xmas:{logo:'Moment Cut',small:'크리스마스 네컷',sub:'우리만의 크리스마스 네컷 ❄️',brand:'M O M E N T   C U T',first:'snownight',stickers:STICKERS_XMAS,
     intro:[['snownight','strip',-5],['tartan','square',2],['pastel','strip',4],['candy','strip',-3]]},
@@ -1288,10 +1301,11 @@ function renderThumbs(){const box=$('#thumbs');box.innerHTML='';for(let i=0;i<SH
   if(state.shots[i]){const im=new Image();im.src=thumbOf(state.shots[i]);d.appendChild(im);d.style.borderStyle='solid'}
   if(i===state.retake)d.style.borderColor='var(--gold)';box.appendChild(d)}
   $('#changeFrameBtn').disabled=state.shooting;refreshPreviews()}
-function capture(){const v=$('#video');const w=v.videoWidth||1280,h=v.videoHeight||960;const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
-  if(state.mirror){x.translate(w,0);x.scale(-1,1)}x.drawImage(v,0,0,w,h);return c}
+function capture(){const v=$('#video');const vw=v.videoWidth||1280,vh=v.videoHeight||960;let sw=vw,sh=vw*3/4;if(sh>vh){sh=vh;sw=vh*4/3}
+  const w=Math.round(Math.min(sw,1600)),h=Math.round(w*3/4),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
+  if(state.mirror){x.translate(w,0);x.scale(-1,1)}x.drawImage(v,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,w,h);return c}
 async function countdown(){const cnt=$('#count');
-  if(state.timer===0){cnt.classList.add('small');cnt.textContent='화면을 누르거나 Space';await new Promise(r=>state.manualResolve=r);state.manualResolve=null;cnt.classList.remove('small');cnt.textContent='';return}
+  if(state.timer===0){cnt.classList.add('small');cnt.textContent=IS_TOUCH?'화면을 눌러 찍어요':'화면을 누르거나 Space';await new Promise(r=>state.manualResolve=r);state.manualResolve=null;cnt.classList.remove('small');cnt.textContent='';return}
   for(let s=state.timer;s>=1;s--){if(!state.shooting)break;cnt.textContent=s;cnt.classList.remove('pop');void cnt.offsetWidth;cnt.classList.add('pop');beep(s===1?1320:880);await sleep(1000)}
   cnt.textContent=''}
 function flash(){shutter();rec.flash=1;const fl=$('#flash');fl.classList.remove('on');void fl.offsetWidth;fl.classList.add('on')}
@@ -1414,10 +1428,11 @@ function deleteActive(){if(state.active<0)return;snapshot();state.stickers.splic
 
 /* ================= export ================= */
 function exportCanvas(){const c=document.createElement('canvas');compose(c,state.cfg,images(),{scale:2,stickers:state.stickers,active:-1,bgImg:state.bgImg});return c}
+async function saveBlob(blob,name){if(IS_TOUCH&&navigator.canShare){try{const f=new File([blob],name,{type:blob.type});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return true}}catch(e){if(e&&e.name==='AbortError')return false}}download(blob,name);return true}
 function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 function save(type){const c=exportCanvas();const jpg=type==='jpg';
   if(jpg){const x=c.getContext('2d');x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-over';x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}
-  c.toBlob(b=>{if(!b){toast('저장에 실패했어요');return}download(b,`momentcut-${stamp()}.${jpg?'jpg':'png'}`);toast('사진을 저장했어요 🎄')},jpg?'image/jpeg':'image/png',0.93)}
+  c.toBlob(b=>{if(!b){toast('저장에 실패했어요');return}saveBlob(b,`momentcut-${stamp()}.${jpg?'jpg':'png'}`).then(ok=>ok&&toast(IS_TOUCH?'공유 창에서 이미지 저장을 누르면 사진첩에 들어가요':'사진을 저장했어요'))},jpg?'image/jpeg':'image/png',0.93)}
 async function copyImg(){try{if(!window.ClipboardItem||!navigator.clipboard)throw new Error('no');const c=exportCanvas();const blob=new Promise(r=>c.toBlob(r,'image/png'));
   await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast('사진을 복사했어요. 카톡이나 메시지에 붙여 넣어 보세요')}catch(e){toast('이 브라우저에서는 복사가 안 돼요. 저장하기를 써 주세요')}}
 function printImg(){const c=exportCanvas();const im=$('#printImg');im.onload=()=>setTimeout(()=>window.print(),50);im.src=c.toDataURL('image/png')}
@@ -1426,7 +1441,7 @@ async function saveRaw(){if(!state.shots.length)return;toast('원본 사진을 �
 
 /* ================= wiring ================= */
 function bindSeg(sel,fn){$$(sel+' button').forEach(b=>b.onclick=()=>{$$(sel+' button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.v)})}
-function camHint(){$('#camHint').innerHTML=state.timer===0?'수동 모드: 한 장씩 <kbd>Space</kbd>나 화면을 눌러 찍어요. <kbd>Esc</kbd>로 멈춰요.':'8장을 연속으로 찍은 뒤 마음에 드는 4장을 골라요. <kbd>Space</kbd>로도 시작하고, <kbd>Esc</kbd>로 멈춰요.'}
+function camHint(){$('#camHint').innerHTML=state.timer===0?(IS_TOUCH?'수동 모드: 화면을 한 번 누를 때마다 한 장씩 찍어요.':'수동 모드: 한 장씩 <kbd>Space</kbd>나 화면을 눌러 찍어요. <kbd>Esc</kbd>로 멈춰요.'):'8장을 연속으로 찍은 뒤 마음에 드는 4장을 골라요. <kbd>Space</kbd>로도 시작하고, <kbd>Esc</kbd>로 멈춰요.'}
 function confirmLeave(){return !state.shots.length||window.confirm('찍은 사진이 사라져요. 처음으로 갈까요?')}
 function init(){
   loadPrefs();
@@ -1492,8 +1507,8 @@ function init(){
   // header
   $('#qrBtn').onclick=openShare;$('#shareClose').onclick=()=>$('#shareModal').hidden=true;
   $('#shareModal').onclick=e=>{if(e.target.id==='shareModal')$('#shareModal').hidden=true};
-  $('#vidBtn').onclick=()=>{if(!state.videoBlob){toast('8장을 한 번에 찍으면 촬영 영상이 생겨요');return}download(state.videoBlob,`momentcut-${stamp()}.${state.videoExt}`);toast('촬영 영상을 저장했어요 🎬')};
-  $('#fsBtn').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){toast('전체 화면을 쓸 수 없어요')}};
+  $('#vidBtn').onclick=()=>{if(!state.videoBlob){toast('8장을 한 번에 찍으면 촬영 영상이 생겨요');return}saveBlob(state.videoBlob,`momentcut-${stamp()}.${state.videoExt}`);toast('촬영 영상을 저장했어요 🎬')};
+  $('#fsBtn').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen).call(document.documentElement)}catch(e){toast('전체 화면을 쓸 수 없어요')}};
   // keyboard
   addEventListener('keydown',e=>{const tag=document.activeElement&&document.activeElement.tagName;if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
     if(onScreen('s-cam')&&e.code==='Space'){e.preventDefault();if(state.manualResolve)state.manualResolve();else if(!state.shooting)shootAll();return}
