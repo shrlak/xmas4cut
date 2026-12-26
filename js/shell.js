@@ -308,6 +308,8 @@
     return document.body.classList.contains('duo-guest');
   }
   function duoActive() { try { const D = MC.duo && MC.duo.state; return !!(D && (D.active || D.role)); } catch (e) { return false; } }
+  // On wide screens the camera layout fills the viewport, so the bar would cover the shoot button.
+  function wideCam() { try { return !!(window.matchMedia && matchMedia('(min-width:701px)').matches); } catch (e) { return false; } }
   function eventOn() { try { return !!(MC.event && MC.event.isOn && MC.event.isOn()) || document.body.classList.contains('mc-event'); } catch (e) { return false; } }
   function shootingNow() {
     const st = MC.state || {};
@@ -320,7 +322,7 @@
     if (!bar) return;
     const s = curScreen();
     const shooting = shootingNow();
-    const visible = !!s && s !== 's-edition' && s !== 's-receive' && !isGuest() && !eventOn() && !(s === 's-cam' && (shooting || duoActive()));
+    const visible = !!s && s !== 's-edition' && s !== 's-receive' && !isGuest() && !eventOn() && !(s === 's-cam' && (shooting || duoActive() || wideCam()));
     if (bar.hidden === visible) bar.hidden = !visible;
     document.body.classList.toggle('mc-tabs', visible);
     document.body.classList.toggle('mc-shooting', shooting);
@@ -1040,6 +1042,7 @@
   MC.hooks.onReset.push(() => { if (ready) Promise.resolve().then(update); });
 
   MC.onReady(() => {
+    try { let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(update, 150); }); } catch (e) {}
     const st = document.createElement('style'); st.id = 'mcs-css'; st.textContent = CSS;
     (document.head || document.body).appendChild(st);
     if (!$('main')) return;
