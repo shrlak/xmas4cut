@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moment Cut · 크리스마스 · 설날 네컷</title>
+<title>Moment Cut</title>
 <meta name="description" content="카메라로 찍는 크리스마스·설날 네컷 포토부스">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -159,6 +159,7 @@
   .edcard canvas{max-width:100%;height:min(46vh,340px);width:auto;border-radius:4px;box-shadow:var(--mc-shadow-photo);margin-bottom:12px}
   .edcard b{font-size:21px;font-weight:600;letter-spacing:-.01em}
   .edcard span{color:var(--mc-muted);font-size:var(--mc-fs-sm)}
+  #logoSmall:empty{display:none}
   .edcard.xmas{background-image:linear-gradient(180deg,rgba(31,112,72,.16),rgba(192,40,58,.08))}
   .edcard.ny{background-image:linear-gradient(180deg,rgba(200,32,47,.16),rgba(34,87,176,.10))}
   .edchoices[hidden],.edload[hidden]{display:none}
@@ -509,7 +510,7 @@
 <canvas id="snow"></canvas>
 <div class="app">
   <header>
-    <div class="logo" id="home" title="처음으로"><svg class="mc-mark" aria-hidden="true" focusable="false"><use href="#mcMark"/></svg><span class="wm" aria-hidden="true"><i>Moment</i><b>Cut</b></span><span class="vh" id="logoName">Moment Cut</span> <small id="logoSmall">크리스마스 · 설날 네컷</small></div>
+    <div class="logo" id="home" title="처음으로"><svg class="mc-mark" aria-hidden="true" focusable="false"><use href="#mcMark"/></svg><span class="wm" aria-hidden="true"><i>Moment</i><b>Cut</b></span><span class="vh" id="logoName">Moment Cut</span> <small id="logoSmall"></small></div>
     <div class="hdr-btns">
       <span class="ext-slot" id="slotHeader"></span>
       <button class="iconbtn" id="edBtn" title="처음 화면으로 돌아가기">🏠 홈으로</button>
@@ -523,7 +524,7 @@
       <div class="edpick">
         <svg class="mc-mark mc-mark-lg" aria-hidden="true" focusable="false"><use href="#mcMark"/></svg>
         <h1 class="edlogo"><span class="vh">Moment Cut</span><span class="wm wm-hero" aria-hidden="true"><i>Moment</i><b>Cut</b></span></h1>
-        <p class="edsub">순간을 네 컷에 담는 포토부스 · 크리스마스와 설날</p>
+        <p class="edsub">순간을 네 컷에 담는 포토부스</p>
         <div class="edload" id="edLoad">
           <div class="bar"><div id="edBar"></div></div>
           <div class="small">불러오는 중이에요…</div>
@@ -531,8 +532,8 @@
         <div class="edchoices" id="edChoices" hidden>
           <p class="edq">어떤 네컷을 찍을까요?</p>
           <div class="edcards">
-            <button class="edcard xmas" data-ed="xmas"><canvas id="edPrevXmas"></canvas><b>🎄 크리스마스</b><span>눈 오는 밤과 캐럴</span></button>
-            <button class="edcard ny" data-ed="ny"><canvas id="edPrevNy"></canvas><b>🪁 설날</b><span>한지, 색동, 복주머니와 아리랑</span></button>
+            <button class="edcard xmas" data-ed="xmas"><canvas id="edPrevXmas"></canvas><b>🎄 크리스마스</b></button>
+            <button class="edcard ny" data-ed="ny"><canvas id="edPrevNy"></canvas><b>🪁 설날</b></button>
           </div>
         </div>
       </div>
@@ -1678,7 +1679,7 @@ function setEdition(ed){state.edition=ed;document.body.classList.toggle('ed-ny',
   state.cfg=loadCfg(ed)||cfgFromPreset(E.first);state.bgImg=null;state.stickers=[];state.history=[];state.active=-1;
   buildChips();buildStickers();renderIntro();markAll();savePrefs();startMusic();show('s-intro')}
 function goEditionPicker(){cancelShooting();stopCamera();resetShots();state.stickers=[];state.history=[];state.active=-1;
-  $('#edLoad').hidden=true;$('#edChoices').hidden=false;renderEdPreviews();show('s-edition')}
+  $('#edLoad').hidden=true;$('#edChoices').hidden=false;renderEdPreviews();$('#logoSmall').textContent='';show('s-edition')}
 function runLoading(){const bar=$('#edBar'),t0=performance.now();renderEdPreviews();
   const tick=()=>{const p=Math.min(1,(performance.now()-t0)/1300);bar.style.width=(p*100)+'%';
     if(p<1)requestAnimationFrame(tick);else{$('#edLoad').hidden=true;$('#edChoices').hidden=false;renderEdPreviews();const b=$('.edcard');if(b)b.focus()}};tick()}
