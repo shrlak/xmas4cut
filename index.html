@@ -1245,7 +1245,7 @@ function renderIntro(){const box=$('#introStrips');box.innerHTML='';
 /* ================= camera ================= */
 function demoStream(){const c=document.createElement('canvas');c.width=1280;c.height=960;const x=c.getContext('2d');const t0=performance.now();
   (function draw(){const t=(performance.now()-t0)/1000;const g=x.createLinearGradient(0,0,1280,960);g.addColorStop(0,`hsl(${(t*20)%360},55%,55%)`);g.addColorStop(1,`hsl(${(t*20+120)%360},55%,40%)`);
-    x.fillStyle=g;x.fillRect(0,0,1280,960);x.font='300px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('⛄',640+Math.sin(t*1.5)*180,500+Math.cos(t*2)*40);
+    x.fillStyle=g;x.fillRect(0,0,1280,960);x.font='300px serif';x.textAlign='center';x.textBaseline='middle';x.fillText(state.edition==='ny'?'🙇':'⛄',640+Math.sin(t*1.5)*180,500+Math.cos(t*2)*40);
     x.fillStyle='rgba(255,255,255,.9)';x.font='48px sans-serif';x.fillText('DEMO CAMERA  '+new Date().toLocaleTimeString(),640,860);
     if(state.demo)requestAnimationFrame(draw)})();
   return c.captureStream(30)}
