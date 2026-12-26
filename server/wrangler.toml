@@ -42,14 +42,14 @@ FIREBASE_PROJECT_ID = "REPLACE_ME"     # Firebase 프로젝트 ID (e.g. moment-c
 FIREBASE_SA_EMAIL = "REPLACE_ME"       # service account e-mail: firebase-adminsdk-xxxxx@<project>.iam.gserviceaccount.com
 PUBLIC_BASE_URL = "REPLACE_ME"         # this Worker's own URL, e.g. https://moment-cut-api.<subdomain>.workers.dev
 NATIVE_REDIRECT = "momentcut://auth/callback"
-WEB_RETURN_URLS = "https://shrlak.github.io/xmas4cut/"     # comma-separated; where web Kakao login may return to
+WEB_RETURN_URLS = "https://shrlak.github.io/momentcut/"     # comma-separated; where web Kakao login may return to
 ALLOWED_ORIGINS = "https://shrlak.github.io,capacitor://localhost,https://localhost,http://localhost"
 GOOGLE_CLIENT_ID = "REPLACE_ME"        # Firebase → Authentication → Google → Web SDK configuration → Web client ID
 APPLE_SERVICES_ID = "REPLACE_ME"       # e.g. com.shrlak.momentcut.web (Apple Services ID)
 KAKAO_REST_API_KEY = "REPLACE_ME"      # Kakao Developers → 앱 키 → REST API 키 (a public client id)
 TURN_TTL_SECONDS = "3600"
 # 공유 앨범 caps (free-plan headroom, see album.js). ALBUM_VIEW_URL = the page guests open; "?album=<id>" is appended.
-ALBUM_VIEW_URL = "https://shrlak.github.io/xmas4cut/"
+ALBUM_VIEW_URL = "https://shrlak.github.io/momentcut/"
 ALBUM_PHOTO_MAX_KB = "600"            # per photo (stored base64; D1 row limit 2 MB)
 ALBUM_MAX_PHOTOS = "300"              # per album
 ALBUM_MAX_ACTIVE = "10"               # albums per account

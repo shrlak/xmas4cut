@@ -17,7 +17,7 @@ App Store / Google Play 준비는 `store/` 폴더에 따로 있어요. 이 문�
 ## 1. 웹 앱으로 설치 (PWA) — 계정·비용 없음
 
 **만든 것**
-- `manifest.webmanifest` — 이름 Moment Cut, 남색 `#0b1230` 테마, 아이콘 192/512 + 마스커블, `start_url`·`scope`가 `./`라서 `/xmas4cut/` 아래에서도, 나중에 자기 도메인에서도 그대로 동작해요.
+- `manifest.webmanifest` — 이름 Moment Cut, 남색 `#0b1230` 테마, 아이콘 192/512 + 마스커블, `start_url`·`scope`가 `./`라서 `/momentcut/` 아래에서도, 나중에 자기 도메인에서도 그대로 동작해요.
 - `sw.js` — 서비스 워커. 오프라인에서도 앱 화면이 열리고, 두 번째부터 빨리 떠요 (아래 "캐시 규칙").
 - `js/pwa.js` — 서비스 워커 등록, "새 버전이 있어요 · 새로고침" 알림, 홈 화면에서 **⬇ 앱으로 설치** 버튼 (Chrome/Edge/삼성 인터넷은 설치 창, 아이폰은 "공유 → 홈 화면에 추가" 안내, 카카오톡 같은 앱 안 브라우저는 "Safari에서 열어 주세요" 안내). 네이티브 앱(Capacitor) 안에서는 아무것도 안 해요.
 - `icons/` — `dist/tools/make_web_assets.py`로 `mobile/resources/draw_icon.py`의 같은 로고에서 뽑았어요. 로고를 바꾸면 이 스크립트를 다시 돌리면 돼요.
@@ -26,7 +26,7 @@ App Store / Google Play 준비는 `store/` 폴더에 따로 있어요. 이 문�
 **사이트에 켜는 법**: `index.html`의 `<head>`에 manifest/아이콘/공유 미리보기 줄을 넣고, `_extLoaded()` 바로 앞에 `<script src="js/pwa.js"></script>`를 넣어요. 그다음 GitHub Pages에 올리면 끝이에요.
 
 **캐시 규칙 (sw.js)**
-- 같은 사이트(`shrlak.github.io/xmas4cut/`)의 GET 요청만 다뤄요. 글꼴(fonts.googleapis.com), Firebase, Cloudflare Worker API, PeerJS, TURN, 카카오 로그인 같은 **다른 주소는 절대 건드리지 않고 캐시도 안 해요**.
+- 같은 사이트(`shrlak.github.io/momentcut/`)의 GET 요청만 다뤄요. 글꼴(fonts.googleapis.com), Firebase, Cloudflare Worker API, PeerJS, TURN, 카카오 로그인 같은 **다른 주소는 절대 건드리지 않고 캐시도 안 해요**.
 - 페이지(`index.html`, `privacy.html` …)와 `js/*.js`: **네트워크 먼저** (4초 안에 안 오면 저장본). 그래서 새 코드를 올리면 온라인에선 바로 반영돼요.
 - 주소에 `?get=`, `?demo`, `?join=`, `?ticket=` 같은 쿼리가 붙은 페이지는 **캐시에 저장 안 함** (항상 새로 받음). 오프라인이면 저장된 앱 화면을 보여줘요.
 - `lib/*`, `icons/*`, 이미지, `?v=`가 붙은 파일: **캐시 먼저**, 뒤에서 새 버전 받아 두기.
@@ -51,7 +51,7 @@ Source: https://blogs.windows.com/windowsdeveloper/2025/09/10/free-developer-reg
 1. **개인** Microsoft 계정(회사·학교 계정 아님)으로 Windows 개발자 프로그램 가입 — 위 주소에서.
 2. Partner Center › Apps and games › New product › **MSIX or PWA app** › 이름 "Moment Cut" 예약.
 3. Product management › **Product Identity**에서 세 값 복사: **Package ID**, **Publisher ID**, **Publisher display name**.
-4. https://www.pwabuilder.com 에 `https://shrlak.github.io/xmas4cut/` 입력 → 점수표의 Action Items 해결 → **Package For Stores** → Windows › Generate Package에 위 세 값 입력 → 다운로드.
+4. https://www.pwabuilder.com 에 `https://shrlak.github.io/momentcut/` 입력 → 점수표의 Action Items 해결 → **Package For Stores** → Windows › Generate Package에 위 세 값 입력 → 다운로드.
 5. zip 안의 **`.msixbundle`과 `.classic.appxbundle`** 두 개를 Partner Center 제출의 Packages에 올리기. 가격(무료), 연령 등급, 스크린샷, 개인정보처리방침 URL(`privacy.html`) 입력.
 6. 심사는 보통 24~48시간. **HTML/JS/서비스 워커 변경은 다시 제출할 필요 없음**, `manifest.webmanifest`를 바꾸면 패키지를 다시 만들어 제출.
 
@@ -113,7 +113,7 @@ Source: https://developer.apple.com/help/app-store-connect/manage-your-apps-avai
 Source: https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site
 
 1. 도메인 사기 (예: `momentcut.app`, `momentcut.kr` — 가격은 등록업체마다 달라요).
-2. GitHub › `shrlak/xmas4cut` › Settings › Pages › **Custom domain**에 입력 › Save.
+2. GitHub › `shrlak/momentcut` › Settings › Pages › **Custom domain**에 입력 › Save.
 3. DNS:
    - 서브도메인(예: `www.momentcut.app` 또는 `app.momentcut.app`): **CNAME → `shrlak.github.io`** (저장소 이름은 붙이지 않음).
    - 루트 도메인(`momentcut.app`): A 레코드 4개 `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
@@ -128,7 +128,7 @@ Source: https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-gi
 - 주의: 주소(origin)가 바뀌면 브라우저 저장값(프레임 설정, 설치된 PWA, 캐시)은 새로 시작돼요. 예전 주소는 GitHub가 자동으로 새 도메인으로 넘겨줘요 `[미확인: 프로젝트 사이트 리디렉션 동작은 연결 후 직접 확인]`.
 
 **검색 노출**
-- github.io 프로젝트 사이트에서는 검색엔진이 도메인 맨 위(`shrlak.github.io/robots.txt`)의 robots.txt만 읽어요. 그래서 우리 `robots.txt`는 **자기 도메인을 연결한 뒤에야** 효과가 있어요. 그 전에는 Google Search Console / 네이버 서치어드바이저에 `https://shrlak.github.io/xmas4cut/sitemap.xml`을 직접 제출하세요 (두 서비스 모두 무료, 사이트 소유 확인 필요).
+- github.io 프로젝트 사이트에서는 검색엔진이 도메인 맨 위(`shrlak.github.io/robots.txt`)의 robots.txt만 읽어요. 그래서 우리 `robots.txt`는 **자기 도메인을 연결한 뒤에야** 효과가 있어요. 그 전에는 Google Search Console / 네이버 서치어드바이저에 `https://shrlak.github.io/momentcut/sitemap.xml`을 직접 제출하세요 (두 서비스 모두 무료, 사이트 소유 확인 필요).
 - 공유 미리보기(카카오톡·인스타·X): `og-image.png`(1200×630). 카카오톡은 미리보기를 캐시하니까 이미지를 바꾼 뒤엔 카카오 개발자 "공유 디버거"에서 캐시를 지워요 `[미확인: 정확한 메뉴 이름]`.
 
 ---

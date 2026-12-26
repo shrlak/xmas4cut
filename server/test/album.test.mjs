@@ -34,7 +34,7 @@ const schema = existsSync(migFile) ? readFileSync(migFile, 'utf8') : album.SCHEM
 if (existsSync(migFile)) ok(readFileSync(migFile, 'utf8').includes(album.SCHEMA_SQL.trim().split('\n').slice(2).join('\n')), 'migrations-album/0001_albums.sql matches album.SCHEMA_SQL');
 const MAIN = makeD1(readFileSync(join(here, '..', 'migrations', '0001_init.sql'), 'utf8'));
 const ADB = makeD1(schema);
-const env = { DB: MAIN, ALBUM_DB: ADB, RATE_LIMIT_SALT: 'salt', ALLOWED_ORIGINS: 'https://shrlak.github.io', ALBUM_VIEW_URL: 'https://shrlak.github.io/xmas4cut/', FIREBASE_PROJECT_ID: 'p' };
+const env = { DB: MAIN, ALBUM_DB: ADB, RATE_LIMIT_SALT: 'salt', ALLOWED_ORIGINS: 'https://shrlak.github.io', ALBUM_VIEW_URL: 'https://shrlak.github.io/momentcut/', FIREBASE_PROJECT_ID: 'p' };
 
 /* ---------- fake JPEG ---------- */
 function jpeg(w = 1200, h = 1800, pad = 2000) {
@@ -93,7 +93,7 @@ let albumId;
   ok(r.status === 403 && r.j.error === 'account_required', 'create: anonymous session refused');
   r = await call('album-create', { title: '<b>민지 ♥ 준호</b>\u0000 결혼식', eventType: 'wedding', date: '2027-05-15', phrase: '오래오래 행복하게' }, host);
   ok(r.status === 200 && album._test.ID_RE.test(r.j.albumId), 'create: 22-char random id');
-  ok(r.j.viewUrl === 'https://shrlak.github.io/xmas4cut/?album=' + r.j.albumId, 'create: view URL');
+  ok(r.j.viewUrl === 'https://shrlak.github.io/momentcut/?album=' + r.j.albumId, 'create: view URL');
   ok(r.j.expiresAt - Date.now() > 89 * 86400000 && r.j.expiresAt - Date.now() <= 90 * 86400000 + 5000, 'create: 90-day expiry by default');
   albumId = r.j.albumId;
   const row = ADB.raw.prepare('SELECT * FROM albums WHERE id = ?').get(albumId);

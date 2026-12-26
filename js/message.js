@@ -56,7 +56,7 @@
   function publicBase() {
     let b = '';
     try { b = MC.appBase(); } catch (e) { b = ''; }
-    const pub = MC.PUBLIC_URL || 'https://shrlak.github.io/xmas4cut/';
+    const pub = MC.PUBLIC_URL || 'https://shrlak.github.io/momentcut/';
     if (!/^https:\/\//.test(b) || /^https?:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[)/.test(b)) b = pub;
     return b.replace(/index\.html$/, '');
   }

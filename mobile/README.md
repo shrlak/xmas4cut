@@ -101,7 +101,7 @@ npx cap open ios
 
 첫 심사 때는 **상품도 같이 심사에 제출**해야 해요(버전 페이지의 “앱 내 구입 및 구독”에서 상품 선택).
 심사 메모에: “유료 기능(친구와 같이 찍기, 손님 폰 갤러리, 행사 모드, 로고 프레임)은 편집 화면·홈의 버튼을 누르면 결제 화면이 나오며, 샌드박스 결제로 확인할 수 있습니다.”라고 적어 두면 좋아요.
-App Store 정보의 **개인정보 처리방침 URL**: `https://shrlak.github.io/xmas4cut/privacy.html`, **이용약관(EULA)**은 앱 설명 끝에 `https://shrlak.github.io/xmas4cut/terms.html` 링크를 넣거나 Apple 표준 EULA를 써요(자동 갱신 구독 앱은 둘 중 하나 필수).
+App Store 정보의 **개인정보 처리방침 URL**: `https://shrlak.github.io/momentcut/privacy.html`, **이용약관(EULA)**은 앱 설명 끝에 `https://shrlak.github.io/momentcut/terms.html` 링크를 넣거나 Apple 표준 EULA를 써요(자동 갱신 구독 앱은 둘 중 하나 필수).
 
 ## 4. Android — Android Studio에서 서명된 AAB 만들기
 
@@ -141,7 +141,7 @@ npx cap open android
    - `pro_monthly` → 기본 요금제 ID `monthly`, 자동 갱신, 1개월
    - `pro_yearly` → 기본 요금제 ID `yearly`, 자동 갱신, 1년
 5. **설정 → 라이선스 테스트**에 내 Google 계정 추가 → 테스트 결제가 실제 청구 없이 돼요.
-6. **앱 콘텐츠**: 개인정보처리방침 URL `https://shrlak.github.io/xmas4cut/privacy.html`, 데이터 보안 양식, 콘텐츠 등급, 타겟 연령 등 작성.
+6. **앱 콘텐츠**: 개인정보처리방침 URL `https://shrlak.github.io/momentcut/privacy.html`, 데이터 보안 양식, 콘텐츠 등급, 타겟 연령 등 작성.
 7. 내부 테스트 → 비공개 테스트(신규 개인 개발자 계정은 테스터 12명·14일 조건이 있을 수 있어요) → 프로덕션 출시.
 
 Google Play 결제(Play Billing)는 RevenueCat 플러그인이 포함하고 있어서 따로 코드를 넣을 필요가 없어요.

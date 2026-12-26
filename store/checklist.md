@@ -12,7 +12,7 @@
 
 ## 1. 웹 페이지 마무리 (30분)
 - [ ] `privacy.html`, `terms.html`, `support.html`의 `{{DEVELOPER_NAME}}`, `{{CONTACT_EMAIL}}` 바꾸기 (시행일 2027-01-01도 실제 날짜로).
-- [ ] GitHub Pages에 올리고 세 주소가 열리는지 확인: https://shrlak.github.io/xmas4cut/privacy.html · /terms.html · /support.html
+- [ ] GitHub Pages에 올리고 세 주소가 열리는지 확인: https://shrlak.github.io/momentcut/privacy.html · /terms.html · /support.html
 
 ## 2. Apple Developer Program 가입 — **US$99/년 (현지 통화로 청구)**
 - [ ] Apple 계정에 이중 인증 켜기, 법적 성인 나이일 것.

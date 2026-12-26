@@ -65,8 +65,8 @@ Moment Cut은 휴대폰과 태블릿 카메라로 찍는 크리스마스·설날
 · 7일 행사 패스: 한 번 결제하면 7일 동안 Premium 기능을 쓸 수 있어요. 자동으로 갱신되지 않아요.
 · Premium 월간·연간 구독: 해지하기 전까지 자동으로 갱신돼요. Google Play 스토어 > 프로필 > 결제 및 정기 결제 > 정기 결제에서 언제든 해지할 수 있어요.
 
-이용약관: https://shrlak.github.io/xmas4cut/terms.html
-개인정보 처리방침: https://shrlak.github.io/xmas4cut/privacy.html
+이용약관: https://shrlak.github.io/momentcut/terms.html
+개인정보 처리방침: https://shrlak.github.io/momentcut/privacy.html
 ```
 
 ### Full description EN (≤4000)
@@ -104,8 +104,8 @@ No ads, no analytics, no tracking and no account. Settings and frames stay on yo
 · 7-day Event Pass: a one-time purchase that unlocks Premium for 7 days. It does not renew.
 · Premium Monthly and Yearly subscriptions renew automatically until cancelled. Cancel any time in Google Play Store > Profile > Payments & subscriptions > Subscriptions.
 
-Terms of Use: https://shrlak.github.io/xmas4cut/terms.html
-Privacy Policy: https://shrlak.github.io/xmas4cut/privacy.html
+Terms of Use: https://shrlak.github.io/momentcut/terms.html
+Privacy Policy: https://shrlak.github.io/momentcut/privacy.html
 ```
 
 Google 메타데이터 정책상 설명에 다른 앱 이름(인생네컷, my4cut 등)·순위 표현("1위", "최고")·이모지 남용을 넣지 마세요 `[정책 문구 미확인, 일반적인 반려 사유]`.
@@ -115,7 +115,7 @@ Source: 같은 *Create and set up your app* 페이지 — "A contact email addre
 | 항목 | 값 |
 |---|---|
 | 이메일 (필수, 공개) | `{{CONTACT_EMAIL}}` |
-| 웹사이트 | https://shrlak.github.io/xmas4cut/support.html |
+| 웹사이트 | https://shrlak.github.io/momentcut/support.html |
 | 전화 (선택, 공개) | 비워 두기 권장 |
 
 **한국 개발자 추가 정보** (계정 세부정보 페이지, 비공개 아님 주의): "Individuals must only provide a contact telephone number." 사업자는 주소·전화·사업자등록번호·통신판매업 신고번호·발급기관. Source: https://support.google.com/googleplay/android-developer/answer/3255733?hl=en — 한국 거주 개인이면 전화번호만 필수. 해외 거주면 해당 없음 `[오너 거주지에 따라]`.
@@ -142,7 +142,7 @@ Source: 같은 *Create and set up your app* 페이지 — "A contact email addre
 목록 Source: https://support.google.com/googleplay/android-developer/answer/9867159?hl=en (개인정보처리방침, 앱 액세스, 광고, 콘텐츠 등급, 타겟층 등)
 
 ### 3-1. 개인정보처리방침
-https://shrlak.github.io/xmas4cut/privacy.html
+https://shrlak.github.io/momentcut/privacy.html
 
 ### 3-2. 앱 액세스 (App access)
 선택: **"모든 기능을 별도 액세스 권한 없이 사용할 수 있음"이 아님 → "일부 기능이 제한됨"** 을 고르고 아래 안내를 넣으세요. 로그인은 없지만 Premium이 결제로 잠겨 있어요.

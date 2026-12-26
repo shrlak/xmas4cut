@@ -1,4 +1,4 @@
-# Moment Cut — https://shrlak.github.io/xmas4cut/
+# Moment Cut — https://shrlak.github.io/momentcut/
 # Note: on github.io, crawlers only read robots.txt at the domain root (https://shrlak.github.io/robots.txt),
 # so this file takes effect only once the site has its own domain (see dist/README.md).
 # Until then, submit the sitemap below by hand in Google Search Console / Naver Search Advisor.
@@ -13,4 +13,4 @@ Disallow: /firebase/
 Disallow: /dist/
 Disallow: /store/
 
-Sitemap: https://shrlak.github.io/xmas4cut/sitemap.xml
+Sitemap: https://shrlak.github.io/momentcut/sitemap.xml

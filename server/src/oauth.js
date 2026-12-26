@@ -29,7 +29,7 @@ export function providerEnabled(env, p) {
 const publicBase = (req, env) => (isSet(env.PUBLIC_BASE_URL) ? env.PUBLIC_BASE_URL : new URL(req.url).origin).replace(/\/+$/, '');
 const callbackUrl = (req, env, p) => publicBase(req, env) + '/auth/callback/' + p;
 const nativeRedirect = (env) => (isSet(env.NATIVE_REDIRECT) ? env.NATIVE_REDIRECT : 'momentcut://auth/callback');
-const webReturns = (env) => (isSet(env.WEB_RETURN_URLS) ? list(env.WEB_RETURN_URLS) : ['https://shrlak.github.io/xmas4cut/']);
+const webReturns = (env) => (isSet(env.WEB_RETURN_URLS) ? list(env.WEB_RETURN_URLS) : ['https://shrlak.github.io/momentcut/']);
 const derive = async (env, purpose, sid) => b64urlEncode(await hmac(env.STATE_SECRET, purpose + '|' + sid));
 
 // Normalise a web return URL to origin + path and check it against WEB_RETURN_URLS (no open redirect).

@@ -18,7 +18,7 @@
 - [ ] storedeveloper.microsoft.com 에서 **개인** Microsoft 계정으로 가입 (신분증 + 셀카 인증)
 - [ ] Partner Center › New product › MSIX or PWA app › "Moment Cut" 이름 예약
 - [ ] Product Identity의 Package ID · Publisher ID · Publisher display name 복사
-- [ ] PWABuilder에 `https://shrlak.github.io/xmas4cut/` (또는 자기 도메인) 넣고 Windows 패키지 생성
+- [ ] PWABuilder에 `https://shrlak.github.io/momentcut/` (또는 자기 도메인) 넣고 Windows 패키지 생성
 - [ ] `.msixbundle` + `.classic.appxbundle` 업로드, 개인정보처리방침 URL = `privacy.html`, 연령 등급 설문, 스크린샷
 - [ ] 노트북 웹캠으로 설치본 카메라 테스트
 - [ ] 이후 매니페스트를 바꾸면 패키지 다시 만들어 제출

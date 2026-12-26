@@ -50,9 +50,9 @@ Holiday 4-cut photo strips
 ### URL
 | 항목 | 값 |
 |---|---|
-| Support URL | https://shrlak.github.io/xmas4cut/support.html |
-| Marketing URL | https://shrlak.github.io/xmas4cut/ |
-| Privacy Policy URL | https://shrlak.github.io/xmas4cut/privacy.html |
+| Support URL | https://shrlak.github.io/momentcut/support.html |
+| Marketing URL | https://shrlak.github.io/momentcut/ |
+| Privacy Policy URL | https://shrlak.github.io/momentcut/privacy.html |
 
 Source: 개인정보 처리방침 URL은 iOS 앱에 필수 — "A URL that links to your company's privacy policy. Required for iOS and macOS apps." (위 App information 페이지). Support/Marketing URL은 "Specify the entire URL, including the protocol" — https://developer.apple.com/help/app-store-connect/reference/platform-version-information/
 
@@ -117,9 +117,9 @@ Moment Cut은 아이폰과 아이패드 카메라로 찍는 크리스마스·설
 · Premium 월간({{PRICE_MONTHLY}}) · 연간({{PRICE_YEARLY}}) 구독: 결제는 구매 확인 시 Apple 계정으로 청구돼요. 현재 기간이 끝나기 최소 24시간 전에 자동 갱신을 끄지 않으면 같은 기간·가격으로 자동 갱신돼요. 구독 관리와 해지는 설정 앱 > 내 이름 > 구독에서 할 수 있어요.
 · 구매 복원은 앱의 Premium 화면에서 '구매 복원'을 누르면 돼요.
 
-이용약관: https://shrlak.github.io/xmas4cut/terms.html
-개인정보 처리방침: https://shrlak.github.io/xmas4cut/privacy.html
-문의: https://shrlak.github.io/xmas4cut/support.html
+이용약관: https://shrlak.github.io/momentcut/terms.html
+개인정보 처리방침: https://shrlak.github.io/momentcut/privacy.html
+문의: https://shrlak.github.io/momentcut/support.html
 ```
 
 ### Description EN (≤4000)
@@ -158,9 +158,9 @@ No ads, no analytics, no tracking and no account. Settings and frames stay on yo
 · Premium Monthly ({{PRICE_MONTHLY}}) and Yearly ({{PRICE_YEARLY}}) subscriptions: payment is charged to your Apple Account at confirmation of purchase. The subscription renews automatically for the same period and price unless auto-renew is turned off at least 24 hours before the end of the current period. Manage or cancel in Settings > your name > Subscriptions.
 · To restore purchases, tap "Restore Purchases" on the Premium screen.
 
-Terms of Use: https://shrlak.github.io/xmas4cut/terms.html
-Privacy Policy: https://shrlak.github.io/xmas4cut/privacy.html
-Support: https://shrlak.github.io/xmas4cut/support.html
+Terms of Use: https://shrlak.github.io/momentcut/terms.html
+Privacy Policy: https://shrlak.github.io/momentcut/privacy.html
+Support: https://shrlak.github.io/momentcut/support.html
 ```
 
 ### 키워드 KR (≤100 bytes)

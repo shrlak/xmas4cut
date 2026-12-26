@@ -127,7 +127,7 @@ const MSG = makeKV();
 const env = {
   DB, MSG, FIREBASE_PROJECT_ID: PROJECT, FIREBASE_SA_EMAIL: 'firebase-adminsdk-x@' + PROJECT + '.iam.gserviceaccount.com',
   FIREBASE_SA_PRIVATE_KEY: pem('sa.key').replace(/\n/g, '\\n'),   // as pasted from the JSON file
-  PUBLIC_BASE_URL: 'https://api.example.workers.dev', NATIVE_REDIRECT: 'momentcut://auth/callback', WEB_RETURN_URLS: 'https://shrlak.github.io/xmas4cut/',
+  PUBLIC_BASE_URL: 'https://api.example.workers.dev', NATIVE_REDIRECT: 'momentcut://auth/callback', WEB_RETURN_URLS: 'https://shrlak.github.io/momentcut/',
   ALLOWED_ORIGINS: 'https://shrlak.github.io,capacitor://localhost', GOOGLE_CLIENT_ID: 'gclient.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'gsecret',
   APPLE_SERVICES_ID: 'com.shrlak.momentcut.web', KAKAO_REST_API_KEY: 'kakaorest', KAKAO_CLIENT_SECRET: 'kakaosecret', KAKAO_ADMIN_KEY: 'kakaoadmin',
   CF_TURN_KEY_ID: 'turnkey', CF_TURN_API_TOKEN: 'turntoken', STATE_SECRET: 'state-secret-0123456789abcdef0123456789', RATE_LIMIT_SALT: 'salt',
@@ -375,10 +375,10 @@ async function verifyCustomToken(tok) {
   const cancel = await finishGet('kakao', { error: 'access_denied', state: st6 });
   ok(cancel.loc === 'momentcut://auth/callback?error=cancelled', 'callback: user cancelled → momentcut://auth/callback?error=cancelled');
   // web return: allowed / not allowed
-  const w = await startLogin('kakao', verifierFor(), 'web', 'https://shrlak.github.io/xmas4cut/?ed=xmas#x');
+  const w = await startLogin('kakao', verifierFor(), 'web', 'https://shrlak.github.io/momentcut/?ed=xmas#x');
   ok(w.res.status === 302, 'start: web return to the app URL allowed (query/hash ignored)');
   const wf = await finishGet('kakao', { code: 'kw', state: w.loc.searchParams.get('state') });
-  ok(/^https:\/\/shrlak\.github\.io\/xmas4cut\/\?mc_ticket=[A-Za-z0-9_-]{43}$/.test(wf.loc), 'web callback → app URL ?mc_ticket=…');
+  ok(/^https:\/\/shrlak\.github\.io\/momentcut\/\?mc_ticket=[A-Za-z0-9_-]{43}$/.test(wf.loc), 'web callback → app URL ?mc_ticket=…');
   const evil = await startLogin('kakao', verifierFor(), 'web', 'https://evil.example/xmas4cut/');
   ok(evil.res.status === 400, 'start: web return to another site → 400 (no open redirect)');
   const badCh = await get('/auth/start?provider=kakao&challenge=short');

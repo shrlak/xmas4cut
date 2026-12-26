@@ -17,11 +17,11 @@
  */
 'use strict';
 
-const VERSION = '2026-12-26.2';
+const VERSION = '2026-12-26.3';
 const PREFIX = 'momentcut-';
 const CACHE = PREFIX + VERSION;
 
-// Paths relative to the worker's scope (e.g. https://shrlak.github.io/xmas4cut/).
+// Paths relative to the worker's scope (e.g. https://shrlak.github.io/momentcut/).
 const SHELL = 'index.html';
 const PRECACHE_REQUIRED = [SHELL];
 const PRECACHE_OPTIONAL = [
