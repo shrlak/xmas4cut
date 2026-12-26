@@ -1,0 +1,157 @@
+# Moment Cut 앱 (iOS · Android) 만들기
+
+웹 앱(`../index.html`, `../js`, `../lib`)을 Capacitor로 감싸서 App Store와 Google Play에 올리는 폴더예요.
+웹 코드를 고치면 이 폴더에서 `npm run sync`만 다시 하면 돼요. 앱 안의 웹 코드는 `www/`에 복사되고(자동 생성, git 제외), 네이티브 프로젝트는 `ios/`, `android/`에 있어요.
+
+| 항목 | 값 |
+|---|---|
+| 앱 이름 | Moment Cut |
+| 번들 ID / 패키지 | `com.shrlak.momentcut` (바꾸려면 아래 “번들 ID 바꾸기”) |
+| 버전 | 1.0.0 (빌드 1) |
+| Capacitor | 8.x (Node 22 이상) |
+| 플러그인 | RevenueCat(결제), @capacitor-community/media(사진첩 앨범 저장), @capacitor/share(공유), @capacitor/haptics(촬영 진동) |
+| 상품 ID | `event_pass_7d`(7일 행사 이용권, 자동 갱신 없음), `pro_monthly`, `pro_yearly`(자동 갱신 구독) |
+| 권한(Entitlement) | `pro`, `event` |
+
+---
+
+## 0. 준비물 (Mac)
+
+1. **Xcode** 최신 버전(26 이상) — App Store에서 설치 → 한 번 실행해서 추가 구성요소 설치.
+2. **Android Studio** 최신 버전 — <https://developer.android.com/studio> (JDK는 Android Studio에 들어 있어요).
+3. **Node.js 22 LTS 이상** — `node -v`로 확인. 없으면 <https://nodejs.org> 에서 설치.
+4. 개발자 계정
+   - Apple Developer Program (연 $99) — <https://developer.apple.com/programs/>
+   - Google Play Console (1회 $25) — <https://play.google.com/console>
+   - RevenueCat (무료로 시작) — <https://app.revenuecat.com>
+5. 유료 앱을 팔려면 **App Store Connect → 비즈니스(계약, 세금, 은행)**에서 “유료 앱 계약”을, **Play Console → 결제 프로필(판매자 계정)**을 먼저 완료해야 상품이 활성화돼요.
+
+## 1. 처음 한 번: 설치와 동기화
+
+```bash
+cd christmas-4cut/mobile
+npm install
+npm run sync        # = 웹 파일을 www/로 복사 + npx cap sync
+```
+
+- `npm run build`는 `../index.html ../lib ../js ../privacy.html ../terms.html ../support.html`을 `www/`로 복사하고, `www/index.html`에 `capacitor.js`(플러그인 연결용)와 `js/native.js`를 넣어 줘요.
+- 아이콘·스플래시를 바꾸고 싶으면 `resources/`의 PNG를 바꾼 뒤 `npm run assets` (원본 그림은 `resources/draw_icon.py`로 다시 그릴 수 있어요).
+
+## 2. RevenueCat 키 넣기 (결제 연결)
+
+1. RevenueCat에서 **새 프로젝트** 만들기 → **Apps**에 iOS 앱(번들 ID `com.shrlak.momentcut`)과 Android 앱(패키지 `com.shrlak.momentcut`) 추가.
+   - iOS: App Store Connect의 **In-App Purchase Key**(App Store Connect → 사용자 및 액세스 → 통합 → 인앱 구매)를 만들어 RevenueCat에 올려요.
+   - Android: Google Cloud 서비스 계정 JSON을 만들어 Play Console에 권한을 주고 RevenueCat에 올려요(RevenueCat 안내 문서 “Google Play service credentials” 그대로 따라 하면 돼요).
+2. **Products**: 아래 3개를 스토어에서 가져오기(Import).
+3. **Entitlements**: `pro` ← `pro_monthly`, `pro_yearly` 연결 / `event` ← `event_pass_7d` 연결.
+4. **Offerings**: `default` 오퍼링을 만들고 **Current**로 지정 → 패키지 3개 추가 (Monthly=`pro_monthly`, Annual=`pro_yearly`, Custom “event_pass”=`event_pass_7d`). 앱은 상품 ID로 찾기 때문에 패키지 이름은 자유예요.
+5. **API keys** → *Public app-specific key* 두 개를 복사해서 **`../js/config.js`**에 붙여 넣기:
+   ```js
+   REVENUECAT_IOS_KEY: 'appl_xxxxxxxx',
+   REVENUECAT_ANDROID_KEY: 'goog_xxxxxxxx',
+   ```
+   (공개용 키라 앱에 들어가도 괜찮아요. `sk_`로 시작하는 비밀 키는 절대 넣지 마세요.)
+6. 다시 `npm run sync`.
+
+> 7일 행사 이용권은 “자동 갱신 없는” 상품이라 RevenueCat이 스스로 만료시키지 않아요. 앱(`js/billing.js`)이 마지막 구매 시각 + 7일로 계산해서 잠가요.
+
+## 3. iOS — Xcode에서 빌드하고 App Store에 올리기
+
+```bash
+npx cap open ios
+```
+
+1. 왼쪽에서 **App** 프로젝트 → **TARGETS: App** → **Signing & Capabilities**
+   - **Team**: 내 Apple Developer 팀 선택, “Automatically manage signing” 켜기.
+   - **Bundle Identifier**: `com.shrlak.momentcut` (developer.apple.com에서 같은 ID가 자동 생성돼요).
+   - **+ Capability → In-App Purchase** 추가.
+2. **General** 탭: Version `1.0.0`, Build `1` (올릴 때마다 Build 숫자를 1씩 올려요). Deployment Target iOS 15.0. iPhone·iPad 모두 지원.
+3. Info.plist에는 이미 다음이 들어 있어요(문구 수정 가능):
+   - `NSCameraUsageDescription` — 네컷 사진을 찍으려면 카메라가 필요해요.
+   - `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription` — 사진첩 저장·“Moment Cut” 앨범
+   - `ITSAppUsesNonExemptEncryption = NO` (수출 규정 질문 자동 처리)
+4. 실제 기기를 연결해 ▶︎ 실행 → 카메라·저장·결제 화면 확인. (시뮬레이터에는 카메라가 없어요.)
+5. 샌드박스 결제 테스트: App Store Connect → 사용자 및 액세스 → **샌드박스 테스터** 만들기 → 기기 **설정 > 개발자(또는 App Store) > 샌드박스 계정**에 로그인 → 앱에서 구매.
+6. 업로드: 상단 기기 선택을 **Any iOS Device (arm64)** → 메뉴 **Product → Archive** → Organizer에서 **Distribute App → App Store Connect → Upload**.
+7. **TestFlight**: 업로드 후 10~30분 뒤 App Store Connect → 앱 → TestFlight에서 빌드가 보이면 내부 테스터로 설치해 확인.
+
+### App Store Connect에서 상품 만들기 (ID를 정확히 맞춰요)
+
+앱 → **수익화 → 구독**
+- 구독 그룹 “Moment Cut 프리미엄” 생성 → 구독 2개:
+  - `pro_monthly` — 기간 1개월, 가격 예: ₩4,900
+  - `pro_yearly` — 기간 1년, 가격 예: ₩39,000
+  - 각 구독에 한국어 표시 이름·설명, 심사용 스크린샷(결제 화면 캡처) 넣기.
+
+앱 → **수익화 → 앱 내 구입 → +**
+- 유형 **비갱신형 구독(Non-Renewing Subscription)**, 제품 ID `event_pass_7d`, 가격 예: ₩9,900, 이름 “7일 행사 이용권”.
+
+첫 심사 때는 **상품도 같이 심사에 제출**해야 해요(버전 페이지의 “앱 내 구입 및 구독”에서 상품 선택).
+심사 메모에: “유료 기능(친구와 같이 찍기, 손님 폰 갤러리, 행사 모드, 로고 프레임)은 편집 화면·홈의 버튼을 누르면 결제 화면이 나오며, 샌드박스 결제로 확인할 수 있습니다.”라고 적어 두면 좋아요.
+App Store 정보의 **개인정보 처리방침 URL**: `https://shrlak.github.io/xmas4cut/privacy.html`, **이용약관(EULA)**은 앱 설명 끝에 `https://shrlak.github.io/xmas4cut/terms.html` 링크를 넣거나 Apple 표준 EULA를 써요(자동 갱신 구독 앱은 둘 중 하나 필수).
+
+## 4. Android — Android Studio에서 서명된 AAB 만들기
+
+```bash
+npx cap open android
+```
+
+1. 처음 열면 Gradle 동기화가 끝날 때까지 기다려요(몇 분 걸려요).
+2. **업로드 키 만들기** (한 번만, 잃어버리면 안 돼요 — 백업해 두세요):
+   ```bash
+   cd christmas-4cut/mobile/android
+   keytool -genkeypair -v -keystore momentcut-upload.jks -alias momentcut -keyalg RSA -keysize 2048 -validity 10000
+   ```
+3. 같은 폴더에 `keystore.properties` 만들기 (git에 안 올라가요):
+   ```properties
+   storeFile=../momentcut-upload.jks
+   storePassword=내가_정한_비밀번호
+   keyAlias=momentcut
+   keyPassword=내가_정한_비밀번호
+   ```
+   (`storeFile`은 `android/app/` 기준 경로예요.)
+4. 버전: `android/app/build.gradle`의 `versionCode`(올릴 때마다 +1), `versionName "1.0.0"`.
+5. 빌드: Android Studio 메뉴 **Build → Generate Signed App Bundle or APK → Android App Bundle**(위 키 선택) 또는 터미널에서
+   ```bash
+   cd android && ./gradlew bundleRelease
+   ```
+   → `android/app/build/outputs/bundle/release/app-release.aab`
+6. 실제 폰으로 먼저 실행(▶︎)해서 카메라 권한 → 촬영 → 사진첩 “Moment Cut” 앨범 저장 → 결제 화면을 확인해요.
+   카메라는 WebView의 `getUserMedia` 요청을 Capacitor의 `BridgeWebChromeClient.onPermissionRequest`가 받아서 CAMERA 런타임 권한을 묻고 허용해 줘요. Manifest에는 `CAMERA`, `com.android.vending.BILLING`(+ Android 9 이하 저장용 `WRITE_EXTERNAL_STORAGE`)가 들어 있어요.
+
+### Play Console 설정
+
+1. **앱 만들기** → 기본 언어 한국어, 앱 이름 Moment Cut, 무료 앱(인앱 구매 포함).
+2. **테스트 → 내부 테스트**에 AAB 업로드(처음엔 Play 앱 서명 사용 동의). 상품은 AAB를 한 번 올려야 만들 수 있어요.
+3. **수익 창출 → 제품 → 인앱 상품**: `event_pass_7d` (7일 행사 이용권, 예 ₩9,900). 다시 살 수 있게 소비성으로 쓰여요(RevenueCat이 자동 처리).
+4. **수익 창출 → 제품 → 정기 결제**:
+   - `pro_monthly` → 기본 요금제 ID `monthly`, 자동 갱신, 1개월
+   - `pro_yearly` → 기본 요금제 ID `yearly`, 자동 갱신, 1년
+5. **설정 → 라이선스 테스트**에 내 Google 계정 추가 → 테스트 결제가 실제 청구 없이 돼요.
+6. **앱 콘텐츠**: 개인정보처리방침 URL `https://shrlak.github.io/xmas4cut/privacy.html`, 데이터 보안 양식, 콘텐츠 등급, 타겟 연령 등 작성.
+7. 내부 테스트 → 비공개 테스트(신규 개인 개발자 계정은 테스터 12명·14일 조건이 있을 수 있어요) → 프로덕션 출시.
+
+Google Play 결제(Play Billing)는 RevenueCat 플러그인이 포함하고 있어서 따로 코드를 넣을 필요가 없어요.
+
+## 5. 웹에서 테스트할 때
+
+웹 버전(GitHub Pages)에서는 결제 대신 “앱스토어·구글 플레이 앱에서 구매할 수 있어요” 안내와 **테스트 코드** 칸이 보여요. 테스트 코드를 넣으면 그 브라우저에서 7일 동안 유료 기능이 열려요. 앱(스토어 빌드)에서는 테스트 코드가 동작하지 않아요(스토어 정책상 앱 안의 기능은 인앱 결제로만 열어야 해요).
+테스트 코드를 바꾸려면: `echo -n "새코드" | shasum -a 256` (대문자로 입력) → `js/config.js`의 `TEST_UNLOCK_SHA256`에 붙여 넣기.
+
+## 6. 자주 하는 작업
+
+| 하고 싶은 것 | 명령 |
+|---|---|
+| 웹 코드 고친 뒤 앱에 반영 | `npm run sync` |
+| Xcode 열기 | `npm run ios` |
+| Android Studio 열기 | `npm run android` |
+| 아이콘/스플래시 다시 만들기 | `npm run assets` |
+
+### 번들 ID 바꾸기
+`capacitor.config.json`의 `appId`, Xcode의 Bundle Identifier, `android/app/build.gradle`의 `applicationId`·`namespace`, `js/config.js`의 `ANDROID_PACKAGE`를 같이 바꾸고, Android는 `android/app/src/main/java/com/shrlak/momentcut/` 폴더 이름도 맞춰요. 스토어에 한 번 올린 뒤에는 바꿀 수 없어요.
+
+## 7. 문제 해결
+- **카메라가 검은 화면**: iOS 설정 > Moment Cut > 카메라 켜기 / Android 앱 정보 > 권한 > 카메라 허용.
+- **결제 화면에 “준비 중”**: RevenueCat 오퍼링이 Current인지, 상품 ID가 정확한지, (iOS) 유료 앱 계약이 활성인지, (Android) 앱이 테스트 트랙에 올라가 있는지 확인.
+- **`npx cap sync`에서 Node 버전 오류**: Node 22 이상으로 올려요.
+- 사진 저장이 안 되면 Xcode/Android Studio 콘솔에서 `[native]`로 시작하는 로그를 확인해요.

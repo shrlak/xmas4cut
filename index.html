@@ -1410,7 +1410,7 @@ function goEditionPicker(){cancelShooting();stopCamera();resetShots();state.stic
 function runLoading(){const bar=$('#edBar'),t0=performance.now();renderEdPreviews();
   const tick=()=>{const p=Math.min(1,(performance.now()-t0)/1300);bar.style.width=(p*100)+'%';
     if(p<1)requestAnimationFrame(tick);else{$('#edLoad').hidden=true;$('#edChoices').hidden=false;renderEdPreviews();const b=$('.edcard');if(b)b.focus()}};tick()}
-function applyPreset(id){const o=state.cfg;const keep={layout:o.layout,titleText:o.titleText,message:o.message,dateOn:o.dateOn,dateFmt:o.dateFmt,brandOn:o.brandOn,brandText:o.brandText,filter:o.filter,bgColor:o.bgColor};
+function applyPreset(id){const o=state.cfg;const keep={layout:o.layout,titleText:o.titleText,message:o.message,dateOn:o.dateOn,dateFmt:o.dateFmt,brandOn:o.brandOn,brandText:o.brandText,filter:o.filter,bgColor:o.bgColor,logo:o.logo};
   state.cfg={...cfgFromPreset(id),...keep};markAll();render()}
 function setBg(id){const c=state.cfg;c.bg=id;const B=BGS.find(b=>b.id===id);
   if(B.title){c.titleColor=B.title;c.textColor=B.text}else{const d=lum(c.bgColor)<0.55;c.titleColor=d?'#ffffff':'#b3263a';c.textColor=d?'#e8eefc':'#3b4a66'}
@@ -1566,6 +1566,7 @@ function boot(){const go=()=>{init();MC._ready=true;const cbs=MC._readyCbs.splic
 <script src="js/event.js"></script>
 <script src="js/gallery.js"></script>
 <script src="js/duo.js"></script>
+<script src="js/native.js"></script>
 <script>window.MC&&window.MC._extLoaded()</script>
 </body>
 </html>

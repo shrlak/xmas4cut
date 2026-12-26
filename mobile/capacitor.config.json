@@ -1,0 +1,30 @@
+{
+  "appId": "com.shrlak.momentcut",
+  "appName": "Moment Cut",
+  "webDir": "www",
+  "backgroundColor": "#1a1838",
+  "loggingBehavior": "debug",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#1a1838",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true,
+    "preferredContentMode": "mobile",
+    "webContentsDebuggingEnabled": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "backgroundColor": "#1a1838",
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "Media": {
+      "androidGalleryMode": false
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "moment-cut-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Moment Cut native wrapper (Capacitor) for App Store and Google Play",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/copy-web.mjs",
+    "sync": "npm run build && npx cap sync",
+    "ios": "npm run sync && npx cap open ios",
+    "android": "npm run sync && npx cap open android",
+    "assets": "npx capacitor-assets generate --assetPath resources --iconBackgroundColor '#1a1838' --iconBackgroundColorDark '#1a1838' --splashBackgroundColor '#1a1838' --splashBackgroundColorDark '#0d0c1f'"
+  },
+  "dependencies": {
+    "@capacitor-community/media": "^9.1.0",
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/haptics": "^8.0.3",
+    "@capacitor/ios": "^8.7.2",
+    "@capacitor/share": "^8.0.4",
+    "@revenuecat/purchases-capacitor": "^15.5.1"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.7.2"
+  }
+}

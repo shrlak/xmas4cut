@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개인정보 처리방침 · Moment Cut</title>
+<meta name="description" content="Moment Cut 개인정보 처리방침 / Privacy Policy">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Gaegu:wght@700&family=Jua&family=Mountains+of+Christmas:wght@700&family=Playfair+Display:ital,wght@1,700&family=Nanum+Brush+Script&family=Song+Myung&display=swap" rel="stylesheet">
+<style>
+  :root{--bg1:#0d1b33;--bg2:#1b2f55;--gold:#f2c14e;--text:#f6f3ee;--muted:#b9c3d6;--panel:rgba(255,255,255,.07);--line:rgba(255,255,255,.14)}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:var(--text);line-height:1.7;
+    background:radial-gradient(ellipse at top,var(--bg2),var(--bg1) 70%) fixed;min-height:100vh}
+  .wrap{max-width:820px;margin:0 auto;padding:28px 20px 60px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+  .logo{font-family:'Mountains of Christmas','Dancing Script',cursive;font-weight:700;font-size:34px;color:var(--gold);text-decoration:none}
+  nav a{color:var(--muted);text-decoration:none;margin-left:14px;font-size:15px}
+  nav a:hover,nav a[aria-current]{color:var(--gold)}
+  h1{font-family:'Jua',sans-serif;font-weight:normal;font-size:32px;margin:18px 0 4px}
+  h2{font-family:'Jua',sans-serif;font-weight:normal;font-size:22px;color:var(--gold);margin:34px 0 8px}
+  h3{font-size:17px;margin:20px 0 6px}
+  .muted{color:var(--muted);font-size:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin:14px 0}
+  a{color:var(--gold)}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0;display:block;overflow-x:auto}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:rgba(255,255,255,.06);white-space:nowrap}
+  hr{border:none;border-top:1px solid var(--line);margin:48px 0}
+  ul{padding-left:22px}
+  code{background:rgba(255,255,255,.1);border-radius:5px;padding:1px 6px;font-size:.9em}
+</style>
+</head>
+<body>
+<!-- Owner: replace {{DEVELOPER_NAME}} and {{CONTACT_EMAIL}}, and confirm the effective date before publishing.
+     Facts this policy relies on (check again if the app changes): no developer servers, no analytics/ads/tracking, no accounts,
+     camera only (no microphone), localStorage keys merrycut:*, IndexedDB recovery copy cleared at new session,
+     PeerJS cloud signalling (0.peerjs.com), Metered.ca TURN, Google STUN (stun.l.google.com), RevenueCat, Apple/Google payments,
+     GitHub Pages hosting of the web version / QR receive page, Google Fonts. -->
+<div class="wrap">
+<header>
+  <a class="logo" href="./">Moment Cut</a>
+  <nav><a href="privacy.html" aria-current="page">개인정보</a><a href="terms.html">이용약관</a><a href="support.html">고객지원</a></nav>
+</header>
+
+<h1>개인정보 처리방침</h1>
+<p class="muted">시행일: 2027년 1월 1일 · <a href="#en">English below</a></p>
+
+<div class="card">
+  <b>한눈에 보기</b>
+  <ul>
+    <li>회원가입·로그인이 없고, 광고·분석 도구·추적을 쓰지 않아요.</li>
+    <li>사진과 촬영 영상은 기기 안에서 만들어지고 저장돼요. 개발자는 서버를 운영하지 않아서 사진을 받거나 보관하지 않아요.</li>
+    <li>마이크는 사용하지 않아요. 카메라 영상만 써요.</li>
+    <li>QR 전송과 '멀리 있는 친구와 같이 찍기'는 기기끼리 직접(P2P) 암호화해서 주고받아요.</li>
+    <li>유료 구매를 하면 구매 확인을 위해 구매 기록이 RevenueCat에 익명 ID로 저장돼요.</li>
+  </ul>
+</div>
+
+<p>{{DEVELOPER_NAME}}(이하 "개발자")는 Moment Cut 앱과 웹사이트(이하 "서비스")를 운영하며, 「개인정보 보호법」 등 관련 법령을 지키고 이용자의 개인정보를 보호하기 위해 다음과 같이 개인정보 처리방침을 둡니다.</p>
+
+<h2>제1조 개인정보의 처리 목적</h2>
+<p>개발자는 다음 목적으로만 개인정보를 처리하며, 목적이 바뀌면 미리 알리고 필요한 동의를 받습니다.</p>
+<ol>
+  <li><b>유료 기능 제공</b>: 구매 확인, 이용 권한(7일 행사 패스·Premium 구독) 부여·복원, 부정 이용 방지, 판매 통계</li>
+  <li><b>기기 간 전송 연결</b>: QR로 사진·영상 받기, 손님 폰 갤러리, 멀리 있는 친구와 같이 찍기에서 두 기기를 연결</li>
+  <li><b>문의 응대</b>: 고객 문의 확인과 답변, 삭제 요청 처리</li>
+</ol>
+
+<h2>제2조 처리하는 개인정보의 항목</h2>
+<h3>1. 기기 안에서만 처리되는 정보 (개발자에게 전송되지 않음)</h3>
+<ul>
+  <li>카메라 영상, 찍은 사진, 촬영 영상, 꾸미기에 쓴 글자·스티커·날짜</li>
+  <li>로고 프레임에 넣은 로고 이미지, 배경으로 고른 사진</li>
+  <li>설정(타이머, 좌우반전, 소리 등)과 저장한 프레임 — 기기 저장소(localStorage)</li>
+  <li>촬영 중인 사진의 임시 복구본 — 기기 저장소(IndexedDB). 새 촬영을 시작하면 지워집니다.</li>
+  <li>행사 모드 PIN — 기기 안에만 저장</li>
+</ul>
+<p>이용자가 '사진 앱에 저장', '공유', '인쇄'를 누르면 이용자가 고른 곳(사진 앱, 공유 대상 앱, 프린터)으로 전달됩니다.</p>
+
+<h3>2. 기기 간 전송·연결 시 처리되는 정보</h3>
+<ul>
+  <li><b>연결 정보</b>: 임시 연결 ID(무작위 값), 6자리 연결 코드, IP 주소, 연결에 필요한 네트워크 후보 정보</li>
+  <li><b>전송 내용</b>: 이용자가 보내기로 한 사진·영상, 같이 찍기의 실시간 카메라 영상(소리 없음). 이 내용은 종단 간 암호화(WebRTC DTLS/SRTP)되어 상대 기기에서만 열 수 있으며, 중계 서버와 개발자는 내용을 볼 수 없습니다.</li>
+</ul>
+
+<h3>3. 유료 구매 시 처리되는 정보</h3>
+<ul>
+  <li>RevenueCat이 만드는 익명 사용자 ID, 구매 기록(상품, 구매·만료 일시, 거래 ID, 스토어 영수증), 앱 버전·기기 플랫폼, IP 주소로 추정한 국가</li>
+  <li>이름, 이메일, 카드 번호 등 결제 정보는 Apple 또는 Google이 직접 처리하며 개발자는 받지 않습니다.</li>
+</ul>
+
+<h3>4. 웹사이트 이용 시</h3>
+<ul>
+  <li>웹 버전과 QR 받기 페이지는 GitHub Pages에서 제공되며, 접속 시 IP 주소·브라우저 정보가 GitHub의 서버 기록에 남을 수 있습니다.</li>
+  <li>글꼴을 Google Fonts에서 불러오는 경우, 글꼴 요청 시 IP 주소·브라우저 정보가 Google에 전달됩니다.</li>
+  <li>쿠키를 쓰지 않습니다.</li>
+</ul>
+
+<h3>5. 문의 시</h3>
+<ul><li>이메일 주소, 문의 내용(이용자가 보낸 경우 스크린샷)</li></ul>
+
+<h2>제3조 개인정보의 처리 및 보유 기간</h2>
+<table>
+  <tr><th>항목</th><th>보유 기간</th></tr>
+  <tr><td>기기 안 정보(사진·영상·설정·프레임·로고)</td><td>이용자가 지우거나 앱을 삭제할 때까지 이용자 기기에 있음. 개발자는 보관하지 않음</td></tr>
+  <tr><td>임시 복구본</td><td>새 촬영을 시작할 때 자동 삭제</td></tr>
+  <tr><td>연결 정보(연결 ID·코드·IP)</td><td>연결하는 동안만 사용, 개발자는 저장하지 않음. 연결 중계 서비스의 운영 기록은 각 회사 정책에 따름</td></tr>
+  <tr><td>구매 기록(RevenueCat)</td><td>이용 권한을 제공하는 동안. 삭제 요청 시 지체 없이 삭제. 다만 관련 법령이 보존을 요구하면 그 기간</td></tr>
+  <tr><td>문의 이메일</td><td>답변 완료 후 1년, 이후 삭제</td></tr>
+</table>
+
+<h2>제4조 개인정보의 제3자 제공</h2>
+<p>개발자는 이용자의 개인정보를 제3자에게 제공하지 않습니다. 다만 이용자가 직접 보내기로 한 사진·영상이 이용자가 고른 상대 기기로 전달되는 경우, 법령에 특별한 규정이 있는 경우는 예외입니다.</p>
+
+<h2>제5조 개인정보 처리의 위탁 및 국외 이전</h2>
+<p>서비스 제공을 위해 아래 업체가 개인정보를 처리하며, 서버가 국외에 있어 이용 시점에 네트워크를 통해 국외로 전송됩니다. 이용자는 해당 기능(구매, 기기 간 전송)을 쓰지 않는 방법으로 이전을 거부할 수 있으며, 이 경우 그 기능을 쓸 수 없습니다.</p>
+<table>
+  <tr><th>받는 자</th><th>국가</th><th>항목</th><th>목적</th><th>보유 기간</th></tr>
+  <tr><td>RevenueCat, Inc.</td><td>미국</td><td>익명 ID, 구매 기록, IP로 추정한 국가, 앱·기기 정보</td><td>구매 확인, 이용 권한 관리, 판매 통계</td><td>제3조와 같음</td></tr>
+  <tr><td>PeerJS 클라우드 신호 서버 (0.peerjs.com)</td><td>국외(운영자 서버 위치)</td><td>임시 연결 ID, IP 주소, 연결 정보</td><td>두 기기 연결 중개</td><td>연결 중</td></tr>
+  <tr><td>Metered (TURN 중계, metered.ca)</td><td>이용자와 가까운 국외 리전</td><td>IP 주소, 암호화된 전송 데이터(내용 열람 불가)</td><td>직접 연결이 안 될 때 데이터 중계</td><td>연결 중</td></tr>
+  <tr><td>Google LLC (STUN 서버, Google Fonts)</td><td>미국 등</td><td>IP 주소, 브라우저 정보</td><td>네트워크 주소 확인, 글꼴 제공</td><td>각 회사 정책</td></tr>
+  <tr><td>GitHub, Inc. (GitHub Pages)</td><td>미국</td><td>웹사이트 접속 기록</td><td>웹 버전·받기 페이지 제공</td><td>각 회사 정책</td></tr>
+</table>
+<p><b>결제</b>: 인앱 결제는 Apple Inc.(App Store) 또는 Google LLC(Google Play)가 자체 개인정보 처리방침에 따라 처리합니다. 개발자는 결제 수단 정보를 받지 않습니다.</p>
+
+<h2>제6조 개인정보의 파기</h2>
+<ul>
+  <li>보유 기간이 끝나거나 목적을 달성하면 지체 없이 파기합니다.</li>
+  <li>찍은 사진은 앱 안의 '처음부터 다시'로, 꾸미기 설정은 '꾸미기 초기화'로 지울 수 있고, 기기 안의 모든 정보는 브라우저의 사이트 데이터 삭제 또는 앱 삭제로 지워집니다.</li>
+  <li>RevenueCat의 구매 기록은 요청을 받으면 RevenueCat 관리 화면에서 해당 고객 기록을 삭제합니다. 전자 파일은 복구할 수 없는 방법으로 지웁니다.</li>
+</ul>
+
+<h2>제7조 정보주체의 권리와 행사 방법</h2>
+<p>이용자는 언제든지 개인정보 열람, 정정, 삭제, 처리 정지를 요구할 수 있습니다. 아래 연락처로 이메일을 보내 주세요. 계정이 없으므로 구매 기록 삭제를 요청할 때는 스토어 영수증의 주문 번호나 구매 일시를 함께 알려 주시면 찾을 수 있어요. 만 14세 미만 아동의 법정대리인도 같은 권리를 행사할 수 있습니다. 요청은 10일 안에 처리 결과를 알려 드립니다.</p>
+
+<h2>제8조 안전성 확보 조치</h2>
+<ul>
+  <li>모든 전송은 암호화(HTTPS, WebRTC DTLS/SRTP)합니다.</li>
+  <li>개발자 서버에 사진·영상을 저장하지 않아 유출 위험을 최소화합니다.</li>
+  <li>RevenueCat 관리 계정은 이중 인증으로 보호합니다.</li>
+</ul>
+
+<h2>제9조 자동 수집 장치</h2>
+<p>쿠키, 광고 식별자(IDFA·광고 ID), 분석 도구를 사용하지 않습니다. 기기 저장소(localStorage·IndexedDB)는 위 제2조의 정보를 기기 안에 보관하는 용도로만 씁니다.</p>
+
+<h2>제10조 아동의 개인정보</h2>
+<p>서비스는 계정을 만들지 않고 이름·연락처를 수집하지 않습니다. 만 14세 미만 아동이 유료 구매를 하려면 보호자의 동의가 필요하며, 스토어의 가족 공유·구매 승인 기능을 이용할 수 있습니다.</p>
+
+<h2>제11조 개인정보 보호책임자</h2>
+<div class="card">
+  개인정보 보호책임자: {{DEVELOPER_NAME}}<br>
+  이메일: <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>
+</div>
+
+<h2>제12조 권익침해 구제 방법</h2>
+<p>개인정보 침해에 대한 신고나 상담은 아래 기관에 문의할 수 있습니다.</p>
+<ul>
+  <li>개인정보침해신고센터 (privacy.kisa.or.kr / 국번 없이 118)</li>
+  <li>개인정보분쟁조정위원회 (www.kopico.go.kr / 1833-6972)</li>
+  <li>대검찰청 (www.spo.go.kr / 국번 없이 1301)</li>
+  <li>경찰청 (ecrm.police.go.kr / 국번 없이 182)</li>
+</ul>
+
+<h2>제13조 처리방침의 변경</h2>
+<p>이 처리방침은 2027년 1월 1일부터 적용됩니다. 내용이 바뀌면 시행 7일 전(이용자에게 불리한 변경은 30일 전)부터 이 페이지에 알립니다.</p>
+
+<hr>
+
+<h1 id="en" lang="en">Privacy Policy</h1>
+<div lang="en">
+<p class="muted">Effective date: January 1, 2027</p>
+
+<div class="card">
+  <b>At a glance</b>
+  <ul>
+    <li>No sign-up or login. No ads, no analytics, no tracking.</li>
+    <li>Photos and session videos are created and stored on your device. The developer runs no servers and never receives or stores your photos.</li>
+    <li>The microphone is never used; only the camera picture is.</li>
+    <li>QR transfer and "Shoot together from far away" send data directly between devices (peer-to-peer), encrypted.</li>
+    <li>If you buy something, your purchase record is kept by RevenueCat under an anonymous ID to confirm it.</li>
+  </ul>
+</div>
+
+<p>{{DEVELOPER_NAME}} ("the developer", "we") operates the Moment Cut app and website ("the Service"). This policy explains what personal information is handled and why.</p>
+
+<h2>1. Purposes</h2>
+<ul>
+  <li><b>Paid features</b>: confirming purchases, granting and restoring access (7-day Event Pass, Premium subscriptions), fraud prevention, sales statistics.</li>
+  <li><b>Device-to-device connections</b>: receiving photos and videos by QR, the Guest phone gallery, and Duo ("shoot together from far away").</li>
+  <li><b>Support</b>: answering your messages and handling deletion requests.</li>
+</ul>
+
+<h2>2. Information handled</h2>
+<h3>Processed only on your device (never sent to the developer)</h3>
+<ul>
+  <li>Camera picture, photos, session videos, text, stickers and dates you add.</li>
+  <li>Logo images for the logo frame and photos you pick as a background.</li>
+  <li>Settings and saved frames (localStorage); a temporary recovery copy of the photos being taken (IndexedDB), deleted when you start a new session; the Event mode PIN.</li>
+</ul>
+<p>When you tap Save, Share or Print, the result goes where you choose (Photos, the app you share to, your printer).</p>
+<h3>When devices connect</h3>
+<ul>
+  <li><b>Connection data</b>: a random temporary connection ID, the 6-digit code, your IP address and network candidates needed to connect.</li>
+  <li><b>Content</b>: the photos and videos you choose to send, and the live camera picture in Duo (no sound). Content is end-to-end encrypted (WebRTC DTLS/SRTP) and can only be opened on the other device; relay servers and the developer cannot see it.</li>
+</ul>
+<h3>When you make a purchase</h3>
+<ul>
+  <li>An anonymous user ID created by RevenueCat, purchase history (product, purchase and expiry time, transaction ID, store receipt), app version and platform, and a country estimated from your IP address.</li>
+  <li>Your name, email and card details are handled by Apple or Google; the developer never receives them.</li>
+</ul>
+<h3>Website</h3>
+<ul>
+  <li>The web version and the QR receive page are hosted on GitHub Pages; GitHub may log IP addresses and browser details.</li>
+  <li>Where fonts are loaded from Google Fonts, your IP address and browser details are sent to Google with the font request.</li>
+  <li>No cookies are used.</li>
+</ul>
+<h3>Support</h3>
+<ul><li>Your email address and message (and any screenshots you send).</li></ul>
+
+<h2>3. Retention</h2>
+<ul>
+  <li>On-device data stays on your device until you delete it or remove the app; the developer keeps none of it.</li>
+  <li>The recovery copy is deleted automatically when a new session starts.</li>
+  <li>Connection data is used only while connecting and is not stored by the developer; the relay providers' own logs follow their policies.</li>
+  <li>Purchase records (RevenueCat) are kept while we provide your access and deleted promptly on request, unless the law requires longer.</li>
+  <li>Support emails are deleted one year after the issue is closed.</li>
+</ul>
+
+<h2>4. Sharing with third parties</h2>
+<p>We do not sell or provide your personal information to third parties, except the photos and videos you choose to send to a device you pick, or where the law requires it.</p>
+
+<h2>5. Service providers and international transfers</h2>
+<table>
+  <tr><th>Recipient</th><th>Country</th><th>Data</th><th>Purpose</th></tr>
+  <tr><td>RevenueCat, Inc.</td><td>USA</td><td>Anonymous ID, purchase history, IP-derived country, app/device info</td><td>Purchase validation, access management, sales statistics</td></tr>
+  <tr><td>PeerJS cloud signalling server (0.peerjs.com)</td><td>Outside Korea (operator's servers)</td><td>Temporary connection ID, IP address, connection data</td><td>Brokering the connection between two devices</td></tr>
+  <tr><td>Metered (TURN relay, metered.ca)</td><td>Nearest region</td><td>IP address, encrypted traffic (content not readable)</td><td>Relaying data when a direct connection fails</td></tr>
+  <tr><td>Google LLC (STUN server, Google Fonts)</td><td>USA and others</td><td>IP address, browser details</td><td>Network address discovery, font delivery</td></tr>
+  <tr><td>GitHub, Inc. (GitHub Pages)</td><td>USA</td><td>Website access logs</td><td>Hosting the web version and receive page</td></tr>
+</table>
+<p><b>Payments</b> are processed by Apple Inc. (App Store) or Google LLC (Google Play) under their own privacy policies. You can avoid these transfers by not using purchases or device-to-device features, but those features will not work.</p>
+
+<h2>6. Deletion</h2>
+<p>Photos you took are cleared with "처음부터 다시" (Start over) and decoration settings with "꾸미기 초기화" (Reset decoration); all on-device data is removed by clearing the site data in your browser or by deleting the app. On request we delete your customer record in RevenueCat.</p>
+
+<h2>7. Your rights</h2>
+<p>You may ask to access, correct or delete your information, or to stop its processing, by emailing us. Because there are no accounts, please include the order number or purchase time from your store receipt so we can find your purchase record. A parent or guardian may act for a child. We answer within 10 days.</p>
+
+<h2>8. Security</h2>
+<p>All transfers are encrypted (HTTPS, WebRTC DTLS/SRTP). Photos and videos are never stored on developer servers. The RevenueCat admin account is protected with two-factor authentication.</p>
+
+<h2>9. Cookies and tracking</h2>
+<p>No cookies, advertising identifiers (IDFA / Advertising ID) or analytics tools are used.</p>
+
+<h2>10. Children</h2>
+<p>The Service creates no accounts and collects no names or contact details. Children under 14 need a parent's consent to make purchases; store family sharing and purchase approval features can help.</p>
+
+<h2>11. Contact</h2>
+<div class="card">
+  Privacy officer: {{DEVELOPER_NAME}}<br>
+  Email: <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>
+</div>
+
+<h2>12. Changes</h2>
+<p>This policy applies from January 1, 2027. We will post changes on this page at least 7 days before they take effect (30 days for changes that reduce your rights). If the Korean and English versions differ, the Korean version prevails.</p>
+</div>
+</div>
+</body>
+</html>
