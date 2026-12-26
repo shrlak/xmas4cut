@@ -416,7 +416,7 @@
                 <label class="check"><input type="checkbox" id="dateChk" checked> 날짜 넣기</label>
                 <div class="chips" id="dateChips"></div>
               </section>
-              <section><label class="check"><input type="checkbox" id="brandChk" checked> 맨 아래 MERRY CUT 글씨 넣기</label></section>
+              <section><h3>맨 아래 작은 글씨</h3><label class="check"><input type="checkbox" id="brandChk" checked> 맨 아래 작은 글씨 넣기</label><input type="text" id="brandInput" maxlength="30" placeholder="예: HAPPY NEW YEAR" style="margin-top:8px"></section>
             </div>
             <div class="tab" data-t="photo">
               <section><h3>필터</h3><div class="seg" id="filterSeg" style="margin-bottom:0"></div></section>
@@ -534,9 +534,9 @@ const SEOLLAL={2027:[1,7]};
 /* ================= state ================= */
 const DEFAULT_CFG={layout:'strip',preset:'snownight',bg:'snownight',bgColor:'#2a4d7a',top:['moon'],corner:'none',bottom:'snowflakes',
   border:'line',borderColor:'#ffffff',titleText:'Merry Christmas',titleFont:'xmas',titleColor:'#ffffff',textColor:'#cfe0ff',
-  message:'우리의 크리스마스',dateOn:true,dateFmt:'dot',brandOn:true,filter:'none',edition:'xmas'};
+  message:'우리의 크리스마스',dateOn:true,dateFmt:'dot',brandOn:true,brandText:'MERRY CUT',filter:'none',edition:'xmas'};
 const NY_DEFAULT={...DEFAULT_CFG,v:2,edition:'ny',preset:'hanji',bg:'hanji',top:['clouds'],corner:'pouch',bottom:'pouch',border:'white',borderColor:'#ffffff',
-  titleText:'새해 복 많이 받으세요',titleFont:'brush',titleColor:'#b3121f',textColor:'#5a4632',message:nextYear()+' '+ganji(nextYear()),dateFmt:'dot'};
+  titleText:'새해 복 많이 받으세요',titleFont:'brush',titleColor:'#b3121f',textColor:'#5a4632',message:nextYear()+' '+ganji(nextYear()),dateFmt:'dot',brandText:'HAPPY NEW YEAR '+nextYear()};
 const state={edition:'xmas',stream:null,demo:false,timer:5,mirror:true,guide:false,sound:true,snow:true,videoBlob:null,videoExt:'webm',
   shots:[],selected:[],stickers:[],active:-1,shooting:false,retake:-1,orderPick:-1,bgImg:null,
   cfg:{...DEFAULT_CFG,top:[...DEFAULT_CFG.top]},history:[],manualResolve:null};
@@ -1209,6 +1209,7 @@ const EMOJI_FONT="'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-s
 const measureCtx=document.createElement('canvas').getContext('2d');
 function stickerHalfW(st){if(st.a)return st.s*0.55;if(st.t!=='text')return st.s*0.62;measureCtx.font=`${st.s}px 'Jua', sans-serif`;return Math.max(measureCtx.measureText(st.e).width/2+st.s*0.12,st.s*0.62)}
 
+function spacedBrand(t){return /^[\x20-\x7e]+$/.test(t)&&!/[a-z]/.test(t)&&!t.includes('  ')?t.split(' ').map(w=>w.split('').join(' ')).join('   '):t}
 function compose(canvas,cfg,images,{scale=1,stickers=[],active=-1,bgImg=null}={}){
   const L=getLayout(cfg.layout),BG=BGS.find(b=>b.id===cfg.bg)||BGS[0];
   canvas.width=Math.round(L.W*scale);canvas.height=Math.round(L.H*scale);const ctx=canvas.getContext('2d');ctx.setTransform(scale,0,0,scale,0,0);
@@ -1224,7 +1225,7 @@ function compose(canvas,cfg,images,{scale=1,stickers=[],active=-1,bgImg=null}={}
   if(title){ctx.fillStyle=cfg.titleColor;fitFont(ctx,TF.f,44*k*TF.m,title,maxW);ctx.fillText(title,cx,f.y+f.h*ty[0])}
   const line=[String(cfg.message||'').trim(),cfg.dateOn?dateStr(cfg.dateFmt):''].filter(Boolean).join('  ·  ');
   if(line){ctx.fillStyle=cfg.textColor;fitFont(ctx,"{s}px 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif",18*k,line,maxW);ctx.fillText(line,cx,f.y+f.h*(title?ty[1]:ty[0]))}
-  if(cfg.brandOn){ctx.fillStyle=cfg.textColor;ctx.globalAlpha=0.6;ctx.font=`${10*k}px 'Jua', sans-serif`;ctx.fillText((ED[cfg.edition]||ED.xmas).brand,cx,f.y+f.h*ty[2]);ctx.globalAlpha=1}
+  if(cfg.brandOn){ctx.fillStyle=cfg.textColor;ctx.globalAlpha=0.6;ctx.font=`${10*k}px 'Jua', sans-serif`;ctx.fillText(spacedBrand(String(cfg.brandText??'').trim()||(ED[cfg.edition]||ED.xmas).brand),cx,f.y+f.h*ty[2]);ctx.globalAlpha=1}
   stickers.forEach((st,i)=>{ctx.save();ctx.translate(st.x*L.W,st.y*L.H);ctx.rotate(st.r||0);ctx.textAlign='center';ctx.textBaseline='middle';
     if(st.t==='text'){ctx.font=`${st.s}px 'Jua', 'Apple SD Gothic Neo', sans-serif`;ctx.lineWidth=st.s*0.14;ctx.strokeStyle=lum(st.c)>0.55?'rgba(0,0,0,.45)':'rgba(255,255,255,.9)';ctx.lineJoin='round';ctx.strokeText(st.e,0,0);ctx.fillStyle=st.c;ctx.fillText(st.e,0,0)}
     else if(st.a){if(ART[st.a])ART[st.a](ctx,st.s)}
@@ -1348,7 +1349,7 @@ function markAll(){const c=state.cfg;
   $$('#borderChips button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.border));
   $$('#fontChips button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.titleFont));
   $$('#dateChips button').forEach(b=>b.classList.toggle('on',b.dataset.v===c.dateFmt));
-  $('#titleInput').value=c.titleText;$('#msgInput').value=c.message;$('#dateChk').checked=c.dateOn;$('#brandChk').checked=c.brandOn;
+  $('#titleInput').value=c.titleText;$('#msgInput').value=c.message;$('#dateChk').checked=c.dateOn;$('#brandChk').checked=c.brandOn;$('#brandInput').value=c.brandText??'';
   $('#titleColor').value=c.titleColor;$('#textColor').value=c.textColor;$('#borderColor').value=c.borderColor;$('#bgColor').value=c.bgColor;
   $('#video').style.filter=(FILTERS.find(f=>f.id===c.filter)||FILTERS[0]).css}
 function renderEdPreviews(){[['#edPrevXmas','xmas'],['#edPrevNy','ny']].forEach(([sel,ed])=>{const c=$(sel);if(!c)return;
@@ -1374,7 +1375,7 @@ function goEditionPicker(){cancelShooting();stopCamera();resetShots();state.stic
 function runLoading(){const bar=$('#edBar'),t0=performance.now();renderEdPreviews();
   const tick=()=>{const p=Math.min(1,(performance.now()-t0)/1300);bar.style.width=(p*100)+'%';
     if(p<1)requestAnimationFrame(tick);else{$('#edLoad').hidden=true;$('#edChoices').hidden=false;renderEdPreviews();const b=$('.edcard');if(b)b.focus()}};tick()}
-function applyPreset(id){const o=state.cfg;const keep={layout:o.layout,titleText:o.titleText,message:o.message,dateOn:o.dateOn,dateFmt:o.dateFmt,brandOn:o.brandOn,filter:o.filter,bgColor:o.bgColor};
+function applyPreset(id){const o=state.cfg;const keep={layout:o.layout,titleText:o.titleText,message:o.message,dateOn:o.dateOn,dateFmt:o.dateFmt,brandOn:o.brandOn,brandText:o.brandText,filter:o.filter,bgColor:o.bgColor};
   state.cfg={...cfgFromPreset(id),...keep};markAll();render()}
 function setBg(id){const c=state.cfg;c.bg=id;const B=BGS.find(b=>b.id===id);
   if(B.title){c.titleColor=B.title;c.textColor=B.text}else{const d=lum(c.bgColor)<0.55;c.titleColor=d?'#ffffff':'#b3263a';c.textColor=d?'#e8eefc':'#3b4a66'}
@@ -1468,6 +1469,7 @@ function init(){
   $('#msgInput').oninput=e=>{state.cfg.message=e.target.value;render()};
   $('#dateChk').onchange=e=>{state.cfg.dateOn=e.target.checked;render()};
   $('#brandChk').onchange=e=>{state.cfg.brandOn=e.target.checked;render()};
+  $('#brandInput').oninput=e=>{state.cfg.brandText=e.target.value;if(e.target.value.trim()&&!state.cfg.brandOn){state.cfg.brandOn=true;$('#brandChk').checked=true}render()};
   $('#titleColor').oninput=e=>{state.cfg.titleColor=e.target.value;render()};
   $('#textColor').oninput=e=>{state.cfg.textColor=e.target.value;render()};
   $('#borderColor').oninput=e=>{state.cfg.borderColor=e.target.value;if(state.cfg.border==='none')state.cfg.border='line';state.cfg.preset='';markAll();render()};
