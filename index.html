@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Moment Cut · 크리스마스 · 설날 네컷</title>
-<meta name="description" content="웹캠으로 찍는 크리스마스 네컷 포토부스">
+<meta name="description" content="카메라로 찍는 크리스마스·설날 네컷 포토부스">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Gaegu:wght@700&family=Jua&family=Mountains+of+Christmas:wght@700&family=Playfair+Display:ital,wght@1,700&family=Nanum+Brush+Script&family=Song+Myung&display=swap" rel="stylesheet">
@@ -248,6 +248,8 @@
     .edcard canvas{height:min(40vh,300px)}
     .edcard b{font-size:19px}.edcard span{font-size:12px;line-height:1.35}
     .edlogo{font-size:clamp(40px,13vw,64px)!important}
+    .thumbs{gap:5px;margin-top:12px;flex-wrap:nowrap}.thumbs .t{width:calc((100vw - 70px)/8);height:auto;aspect-ratio:4/3}
+    #shootBtn{position:sticky;bottom:12px;z-index:5;box-shadow:0 6px 0 #7a0f19,0 10px 30px rgba(0,0,0,.55)}
   }
   body.no-fs #fsBtn{display:none}
   @media (prefers-reduced-motion:reduce){.count.pop,.flash.on{animation:none}}
@@ -289,7 +291,7 @@
         <h1 id="introTitle">Moment Cut</h1>
         <div class="sub" id="introSub">우리만의 크리스마스 네컷 ❄️</div>
         <div class="preview-strips" id="introStrips"></div>
-        <p>프레임을 먼저 고르고, 웹캠으로 8장을 찍은 뒤<br>마음에 드는 4장을 골라 꾸미고 저장해요.</p>
+        <p>프레임을 먼저 고르고, 카메라로 8장을 찍은 뒤<br>마음에 드는 4장을 골라 꾸미고 저장해요.</p>
         <div class="row">
           <button class="primary" id="startBtn">📸 프레임 고르고 시작하기</button>
         </div>
@@ -1462,7 +1464,7 @@ function init(){
   $('#guideChk').onchange=e=>{state.guide=e.target.checked;$('#guide').classList.toggle('on',state.guide);savePrefs()};
   $('#soundChk').onchange=e=>{state.sound=e.target.checked;savePrefs()};
   $('#camSel').onchange=e=>openCamera(false,e.target.value);
-  $('#stage').onclick=()=>{if(state.manualResolve)state.manualResolve()};
+  $('#stage').onclick=()=>{if(state.manualResolve)state.manualResolve();else if(IS_TOUCH&&!state.shooting&&!$('#shootBtn').disabled)shootAll()};
   // nav
   $('#startBtn').onclick=()=>{ac();goFrame()};
   $('#goShootBtn').onclick=()=>{ac();if(state.stream){show('s-cam');refreshPreviews()}else openCamera(new URLSearchParams(location.search).has('demo'))};
