@@ -861,6 +861,8 @@
 <script src="lib/qrcode.js"></script>
 <script src="lib/peerjs.min.js"></script>
 <script src="lib/firebase.js"></script><!-- Firebase JS SDK 13.5.1 (app + auth) IIFE build (Apache-2.0) → window.MCFirebase -->
+<script src="js/i18n-en.js"></script>
+<script src="js/i18n.js"></script>
 <script>
 (() => {
 'use strict';
@@ -875,6 +877,9 @@ const MC=window.MC={hooks:{capture:null,recSource:null,afterShot:[],onShow:[],on
   entitled:async()=>true,requirePro:async()=>true,
   _ready:false,_readyCbs:[],onReady(fn){if(this._ready){try{fn()}catch(e){console.warn(e)}}else this._readyCbs.push(fn)},
   _extDone:false,_init:null,_extLoaded(){this._extDone=true;if(this._init){const f=this._init;this._init=null;f()}}};
+if(window.MCI18N)window.MCI18N.attach(MC);
+// default texts drawn into the photo (not ones the user typed) follow the UI language
+const _en=()=>!!(window.MCI18N&&(window.MCI18N._force||window.MCI18N.lang())==='en'),_t=s=>_en()?(window.MCI18N.translate(s)||s):s;
 function runHooks(name,...a){for(const f of MC.hooks[name]){try{f(...a)}catch(e){console.warn('hook',name,e)}}}
 function appBase(){return /^https?:$/.test(location.protocol)?location.origin+location.pathname:MC.PUBLIC_URL}
 const FILTERS=[
@@ -950,6 +955,7 @@ const edOk=(e)=>EDS.includes(e)?e:'xmas';
 const edName=(e)=>{const E=ED[edOk(e)];return E.emoji+' '+E.name};
 // Graduating class year: Aug–Dec counts toward next year's class (Korean graduations are Jan–Feb, US ones May–Jun).
 function gradYear(){const d=new Date();return d.getMonth()>=7?d.getFullYear()+1:d.getFullYear()}
+function gradMessage(){return _en()?'Class of '+gradYear():gradYear()+' 졸업을 축하해요'}
 // Season windows [startMonth,startDay,endMonth,endDay] (1-based months) for the picker's "지금 시즌" badge and card order.
 // 설날 runs from Dec 20 to two days after Seollal; graduation season covers Korean (Jan–Feb) and US (May–Jun) ceremonies; 생일 is always on.
 const SEASONS={xmas:[[11,15,12,26]],ny:[[12,20,12,31],[1,1,'seollal']],val:[[1,20,2,15]],grad:[[1,5,2,28],[5,1,6,30]],bday:[]};
@@ -962,9 +968,12 @@ function seasonInfo(now){now=now||new Date();const y=now.getFullYear(),today=new
 // In-season editions first (the one ending soonest leads), then 생일, then the rest by how soon their season starts.
 function edOrder(now){return seasonInfo(now).sort((a,b)=>(b.now-a.now)||(a.now&&b.now?a.endIn-b.endIn:0)||((a.ed==='bday')-(b.ed==='bday'))*-1||(a.startIn-b.startIn)||(a.i-b.i))}
 function bdayTexts(name,age){name=String(name||'').trim().slice(0,8);age=String(age||'').replace(/\D/g,'').slice(0,3);
+  if(_en()){const o=age?window.MCI18N.ordinal(age):'';return {titleText:name?'Happy Birthday '+name:'Happy Birthday',message:name&&age?`${name}'s ${o} birthday`:name?`Happy birthday, ${name}`:age?`Happy ${o} birthday`:"Today's star"}}
   return {titleText:name?'Happy Birthday '+name:'Happy Birthday',message:name&&age?`${name}의 ${age}번째 생일`:name?`${name}의 생일을 축하해요`:age?`${age}번째 생일을 축하해요`:'오늘의 주인공'}}
 const forEd=(arr,ed)=>arr.filter(x=>!x.ed||x.ed===(ed||state.edition));
 function nextYear(){const d=new Date();return d.getMonth()===11?d.getFullYear()+1:d.getFullYear()}
+const ZODIAC_EN=['Rat','Ox','Tiger','Rabbit','Dragon','Snake','Horse','Sheep','Monkey','Rooster','Dog','Pig'];
+function nyMessage(y){return _en()?y+' · Year of the '+ZODIAC_EN[((y-4)%12+12)%12]:y+' '+ganji(y)}
 function ganji(y){return '갑을병정무기경신임계'[((y-4)%10+10)%10]+'자축인묘진사오미신유술해'[((y-4)%12+12)%12]+'년'}
 // Seollal (Korean Lunar New Year's Day). 2027: Feb 7 (publicholidays.co.kr)
 const SEOLLAL={2027:[1,7]};
@@ -972,16 +981,28 @@ const SEOLLAL={2027:[1,7]};
 /* ================= state ================= */
 const DEFAULT_CFG={layout:'strip',preset:'snownight',bg:'snownight',bgColor:'#2a4d7a',top:['moon'],corner:'none',bottom:'snowflakes',
   border:'line',borderColor:'#ffffff',titleText:'Merry Christmas',titleFont:'xmas',titleColor:'#ffffff',textColor:'#cfe0ff',
-  message:'우리의 크리스마스',dateOn:true,dateFmt:'dot',brandOn:true,brandText:'MOMENT CUT',filter:'none',edition:'xmas',mood:''};
+  message:_t('우리의 크리스마스'),dateOn:true,dateFmt:'dot',brandOn:true,brandText:'MOMENT CUT',filter:'none',edition:'xmas',mood:''};
 const NY_DEFAULT={...DEFAULT_CFG,v:2,edition:'ny',preset:'hanji',bg:'hanji',top:['clouds'],corner:'pouch',bottom:'pouch',border:'white',borderColor:'#ffffff',
-  titleText:'새해 복 많이 받으세요',titleFont:'brush',titleColor:'#b3121f',textColor:'#5a4632',message:nextYear()+' '+ganji(nextYear()),dateFmt:'dot',brandText:'HAPPY NEW YEAR '+nextYear()};
+  titleText:_t('새해 복 많이 받으세요'),titleFont:'brush',titleColor:'#b3121f',textColor:'#5a4632',message:nyMessage(nextYear()),dateFmt:'dot',brandText:'HAPPY NEW YEAR '+nextYear()};
 const VAL_DEFAULT={...DEFAULT_CFG,v:3,edition:'val',preset:'v_blush',bg:'v_blush',top:['v_hearts'],corner:'none',bottom:'v_hearts',border:'white',borderColor:'#ffffff',
-  titleText:'Be My Valentine',titleFont:'script',titleColor:'#c2185b',textColor:'#8a3a55',message:'우리의 발렌타인데이',dateFmt:'dot',brandText:"HAPPY VALENTINE'S DAY"};
+  titleText:'Be My Valentine',titleFont:'script',titleColor:'#c2185b',textColor:'#8a3a55',message:_t('우리의 발렌타인데이'),dateFmt:'dot',brandText:"HAPPY VALENTINE'S DAY"};
 const GRAD_DEFAULT={...DEFAULT_CFG,v:3,edition:'grad',preset:'g_navy',bg:'g_navy',top:['g_caps'],corner:'g_cap',bottom:'g_diplomas',border:'line',borderColor:'#e8b03a',
-  titleText:'Congratulations',titleFont:'serif',titleColor:'#f2c14e',textColor:'#dfe6f7',message:gradYear()+' 졸업을 축하해요',dateFmt:'dot',brandText:'CONGRATULATIONS GRADUATE '+gradYear()};
+  titleText:'Congratulations',titleFont:'serif',titleColor:'#f2c14e',textColor:'#dfe6f7',message:gradMessage(),dateFmt:'dot',brandText:'CONGRATULATIONS GRADUATE '+gradYear()};
 const BDAY_DEFAULT={...DEFAULT_CFG,v:3,edition:'bday',preset:'b_pink',bg:'b_pink',top:['b_bunting'],corner:'none',bottom:'b_cake',border:'white',borderColor:'#ffffff',
-  titleText:'Happy Birthday',titleFont:'script',titleColor:'#d81b60',textColor:'#7a3a5a',message:'오늘의 주인공',dateFmt:'dot',brandText:'HAPPY BIRTHDAY',bdayName:'',bdayAge:''};
+  titleText:'Happy Birthday',titleFont:'script',titleColor:'#d81b60',textColor:'#7a3a5a',message:_t('오늘의 주인공'),dateFmt:'dot',brandText:'HAPPY BIRTHDAY',bdayName:'',bdayAge:''};
 const EDDEF={xmas:DEFAULT_CFG,ny:NY_DEFAULT,val:VAL_DEFAULT,grad:GRAD_DEFAULT,bday:BDAY_DEFAULT};
+// UI language switch: the default title/line of each edition (and of a cfg that still shows the old default) follow it;
+// text the user typed is never touched.
+function defTexts(ed,c){const was=window.MCI18N,y=nextYear();const D={xmas:{message:_t('우리의 크리스마스')},ny:{titleText:_t('새해 복 많이 받으세요'),message:nyMessage(y)},
+  val:{message:_t('우리의 발렌타인데이')},grad:{message:gradMessage()},bday:{message:bdayTexts(c&&c.bdayName,c&&c.bdayAge).message}};return D[ed]||{}}
+function relangDefaults(){if(!window.MCI18N)return;const I=window.MCI18N,now=I.lang(),prev=now==='en'?'ko':'en';
+  const at=(l,f)=>{const keep=I._force;I._force=l;try{return f()}finally{I._force=keep}};
+  const swap=(c,ed)=>{if(!c)return false;const o=at(prev,()=>defTexts(ed,c)),n=at(now,()=>defTexts(ed,c));let ch=false;
+    for(const k of Object.keys(n)){if(c[k]===o[k]&&o[k]!==n[k]){c[k]=n[k];ch=true}}return ch};
+  for(const ed of Object.keys(EDDEF)){const n=at(now,()=>defTexts(ed,null));Object.assign(EDDEF[ed],n);
+    try{const k='merrycut:cfg:'+ed,c=JSON.parse(localStorage.getItem(k)||'null');if(c&&swap(c,ed))localStorage.setItem(k,JSON.stringify(c))}catch(e){}}
+  if(swap(state.cfg,state.edition)&&MC._ready){try{markAll();render()}catch(e){}}}
+if(window.MCI18N)window.MCI18N.onLang(relangDefaults);
 const state={edition:'xmas',stream:null,demo:false,timer:5,mirror:true,guide:false,sound:true,snow:true,videoBlob:null,videoExt:'webm',
   shots:[],selected:[],stickers:[],active:-1,shooting:false,retake:-1,orderPick:-1,bgImg:null,
   cfg:{...DEFAULT_CFG,top:[...DEFAULT_CFG.top]},history:[],manualResolve:null};
@@ -1007,13 +1028,13 @@ function rr(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,
 const pad=(n)=>String(n).padStart(2,'0');
 function dateStr(fmt){const d=new Date(),y=d.getFullYear(),m=d.getMonth()+1,dd=d.getDate();
   if(fmt==='en')return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
-  if(fmt==='ko')return `${m}월 ${dd}일`;
+  if(fmt==='ko')return _en()?d.toLocaleDateString('en-US',{month:'short',day:'numeric'}):`${m}월 ${dd}일`;
   if(fmt==='xmas'){const diff=Math.round((new Date(y,11,25)-new Date(y,m-1,dd))/86400000);
-    return diff>0?`크리스마스 D-${diff}`:diff===0?'Christmas Day':`${y}.${pad(m)}.${pad(dd)}`}
+    return diff>0?_t('크리스마스 D-{0}').replace('{0}',diff):diff===0?'Christmas Day':`${y}.${pad(m)}.${pad(dd)}`}
   if(fmt==='seollal'){const today=new Date(y,m-1,dd);for(const yy of [y,y+1]){const sd=SEOLLAL[yy];if(!sd)continue;const diff=Math.round((new Date(yy,sd[0],sd[1])-today)/86400000);
-      if(diff>0)return `설날 D-${diff}`;if(diff===0)return '설날 · 새해 복 많이 받으세요'}return `${y}.${pad(m)}.${pad(dd)}`}
+      if(diff>0)return _t('설날 D-{0}').replace('{0}',diff);if(diff===0)return _t('설날 · 새해 복 많이 받으세요')}return `${y}.${pad(m)}.${pad(dd)}`}
   if(fmt==='val'){const today=new Date(y,m-1,dd);let vd=new Date(y,1,14);if(vd<today)vd=new Date(y+1,1,14);const diff=Math.round((vd-today)/86400000);
-    return diff===0?"Happy Valentine's Day":diff<=60?`발렌타인 D-${diff}`:`${y}.${pad(m)}.${pad(dd)}`}
+    return diff===0?"Happy Valentine's Day":diff<=60?_t('발렌타인 D-{0}').replace('{0}',diff):`${y}.${pad(m)}.${pad(dd)}`}
   if(fmt==='classof')return `CLASS OF ${gradYear()}`;
   if(fmt==='bday')return `${y}.${pad(m)}.${pad(dd)} BIRTHDAY`;
   return `${y}.${pad(m)}.${pad(dd)}`}

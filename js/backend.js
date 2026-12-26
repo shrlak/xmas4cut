@@ -66,7 +66,7 @@
       // initializeAuth (not getAuth) without a popup/redirect resolver: nothing is loaded from authDomain at start-up,
       // and the native WebView never touches the popup iframe. js/auth.js passes the resolver to signInWithPopup on the web.
       auth = F.initializeAuth(app, { persistence: [F.indexedDBLocalPersistence, F.browserLocalPersistence] });
-      try { auth.languageCode = 'ko'; } catch (e) { /* ignore */ }
+      try { auth.languageCode = window.MC && typeof window.MC.lang === 'function' && window.MC.lang() === 'en' ? 'en' : 'ko'; } catch (e) { /* ignore */ }
     } catch (e) { reason = 'Firebase init failed: ' + (e && e.message); app = null; auth = null; }
   }
   const configured = !!auth;

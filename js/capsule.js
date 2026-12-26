@@ -10,6 +10,7 @@
 // API: MC.capsule = { open(), list(), due(), view(id), redo(id), compare(), ics(id) }
 (() => {
   'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
   const MC = window.MC;
   if (!MC || !MC.hooks) return;
 
@@ -299,16 +300,16 @@
     x.fillStyle = g; x.fillRect(0, 0, W, Hh);
     x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#f7f3ec';
     x.font = "italic 64px 'Playfair Display', Georgia, serif";
-    x.fillText(cap.title || '우리 네컷', W / 2, 105);
+    x.fillText(cap.title || tt('우리 네컷'), W / 2, 105);
     x.fillStyle = '#b6bdd5'; x.font = "500 32px 'IBM Plex Sans KR', 'Apple SD Gothic Neo', sans-serif";
     const y0 = parseYmd(ymd(new Date(cap.created))), y1 = new Date(T.now());
-    const la = y0 ? y0.getFullYear() + '년' : '작년', lb = y1.getFullYear() + '년';
+    const la = y0 ? tt(y0.getFullYear() + '년') : tt('작년'), lb = tt(y1.getFullYear() + '년');
     const shadow = () => { x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 30; x.shadowOffsetY = 10; };
     const noShadow = () => { x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0; };
     if (wide) {
       const ax = (W - aw) / 2, ay = top, bx = (W - bw) / 2, by = top + ah + gap + 40;
       shadow(); x.drawImage(a, ax, ay, aw, ah); x.drawImage(b, bx, by, bw, bh); noShadow();
-      x.fillStyle = '#b6bdd5'; x.fillText(la + ' · ' + dateKo(cap.created), W / 2, ay + ah + 44); x.fillText(lb + ' · ' + dateKo(ymd(y1)), W / 2, by + bh + 44);
+      x.fillStyle = '#b6bdd5'; x.fillText(la + ' · ' + tt(dateKo(cap.created)), W / 2, ay + ah + 44); x.fillText(lb + ' · ' + tt(dateKo(ymd(y1))), W / 2, by + bh + 44);
     } else {
       const ax = padX, bx = padX + aw + gap, ay = top + (Math.max(ah, bh) - ah) / 2, by = top + (Math.max(ah, bh) - bh) / 2;
       shadow(); x.drawImage(a, ax, ay, aw, ah); x.drawImage(b, bx, by, bw, bh); noShadow();
@@ -316,7 +317,7 @@
       x.fillStyle = '#b6bdd5'; x.fillText(la, ax + aw / 2, ly); x.fillText(lb, bx + bw / 2, ly);
     }
     x.fillStyle = '#f2c14e'; x.font = "italic 34px 'Playfair Display', Georgia, serif";
-    x.fillText('Moment Cut · 1년 뒤의 우리', W / 2, Hh - 60);
+    x.fillText(tt('Moment Cut · 1년 뒤의 우리'), W / 2, Hh - 60);
     return c;
   }
   async function compare(id) {

@@ -38,9 +38,10 @@
 <div class="wrap">
 <header>
   <a class="logo" href="./">Moment Cut</a>
-  <nav><a href="pricing.html">요금제</a><a href="privacy.html">개인정보</a><a href="terms.html" aria-current="page">이용약관</a><a href="support.html">고객지원</a></nav>
+  <nav><a href="pricing.html">요금제</a><a href="privacy.html">개인정보</a><a href="terms.html" aria-current="page">이용약관</a><a href="support.html">고객지원</a><a href="?lang=en" id="plSwitch" lang="en">English</a></nav>
 </header>
 
+<div data-pl="ko">
 <h1>이용약관</h1>
 <p class="muted">시행일: 2027년 1월 1일 · <a href="#en">English below</a></p>
 
@@ -134,8 +135,9 @@
 <p>약관을 바꾸면 시행 7일 전(이용자에게 불리한 변경은 30일 전)부터 이 페이지에 알립니다. 문의: <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a> ({{DEVELOPER_NAME}})</p>
 
 <hr>
+</div>
 
-<div lang="en">
+<div lang="en" data-pl="en">
 <h1 id="en">Terms of Use</h1>
 <p class="muted">Effective date: January 1, 2027</p>
 
@@ -164,6 +166,28 @@
 <h2>4. Refunds</h2>
 <p><b>If you have not used a pass or a custom frame, you get a full refund within 7 days of purchase.</b> "Used" means you used a feature the pass unlocked (for example saved a photo without the watermark or started Event mode) or saved the custom frame.</p>
 <p>Refunds are handled by the store you paid through, under its policy (App Store: reportaproblem.apple.com; Google Play: the refund request process in Google Play Help). The developer cannot issue refunds or cancel payments directly. Statutory withdrawal rights are exercised through the store. If a fault stopped you from using a paid feature, tell us and we will help with your store request.</p>
+
+<h2 id="en-credits">4-2. Moment Cut credits</h2>
+<ol>
+  <li><b>Test operation</b>: credits and Frame market payments currently run in test mode only; no real money is charged or paid out. Test credits and test transaction records may be deleted when real operation starts. We will amend this section and give notice before real operation starts.</li>
+  <li>Credits can only be used inside the service to buy paid frames in the Frame market. They cannot be exchanged for cash or sent to other users. One credit equals ₩1 at the web top-up price.</li>
+  <li>Top-ups: in the apps (iOS, Android) credits are topped up only through App Store or Google Play in-app purchases, and refunds follow each store's process. On the web, top-ups go through a payment service (Stripe).</li>
+  <li>Withdrawal: for credits topped up on the web, you can request a full refund in the app under My account &gt; Credits within 7 days of the top-up, as long as none of that top-up has been used. Other refunds follow the applicable law.</li>
+  <li>There is a limit on how many credits one account can hold. If you delete your account, the remaining credits expire and cannot be restored (we tell you on screen before deleting).</li>
+  <li>Credits do not expire. If the service ends, we will give at least 30 days' notice and refund remaining paid credits as required by law.</li>
+</ol>
+
+<h2 id="en-market">4-3. Frame market (including seller terms)</h2>
+<ol>
+  <li>In the Frame market, users can share frames they made for free or sell them for credits. Sellers are individual users; the developer provides the place where trades happen and the payments and records.</li>
+  <li><b>Sellers</b> may only upload pictures, logos and text they made themselves or have the right to use. Do not include other people's characters, trademarks, photos, font images, song lyrics and the like without permission, and do not include personal information or offensive or illegal content. Sellers are responsible for any breach.</li>
+  <li>For each frame they list, sellers allow the users who get or buy it to use it to make 4-cut photos for personal use and at events they host. Buyers may not resell the frame file or upload it elsewhere. Rights to the frame stay with the seller.</li>
+  <li>Sales earnings: when a paid frame sells, the sale price minus the fee (currently 30%, shown on the sales screen) is recorded as the seller's earnings. We will give 30 days' notice before changing the fee rate, and changes do not apply to past sales.</li>
+  <li><b>Payouts (withdrawals) are not offered yet.</b> When payouts start, we will announce the process and conditions for collecting identity verification, bank details and tax information, and ask for your consent. Until then, sales earnings cannot be exchanged for cash.</li>
+  <li>Purchases: a bought frame is saved straight to My frames. Because it is digital content and a preview is provided, withdrawal may be limited after download under Article 17 of the Korean Act on Consumer Protection in Electronic Commerce. If a frame differs from its description or doesn't open, contact us within 3 months of getting it.</li>
+  <li>Reports and action: anyone can report a frame; frames with enough reports are hidden from the market while they are reviewed. If an infringement or a breach of these terms is confirmed, the developer may take the frame down or block its download, and may restrict sales by sellers who repeatedly break the rules.</li>
+  <li>Only users who got a frame can review it; reviews show the reviewer's seller name (or "Buyer" if none).</li>
+</ol>
 
 <h2>5. Acceptable use</h2>
 <ul>
@@ -198,5 +222,6 @@
 <p>We will post changes on this page at least 7 days before they take effect (30 days for changes against your interest). Contact: <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a> ({{DEVELOPER_NAME}}). If the Korean and English versions differ, the Korean version prevails.</p>
 </div>
 </div>
+<script src="js/pagelang.js"></script>
 </body>
 </html>

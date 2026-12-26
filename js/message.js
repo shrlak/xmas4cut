@@ -10,6 +10,7 @@
 // API: MC.message = { open(kind?), attached() → {kind, durationMs, id, status} | null, detach(), playURL(id), isConfigured() }
 (() => {
   'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
   const MC = window.MC;
   if (!MC || !MC.hooks) return;
 
@@ -320,7 +321,7 @@
         ctx.fillRect(ox + c0 * cell, oy + r * cell, (c - c0) * cell + eps, cell + eps);
       }
     }
-    const label = kind === 'video' ? '찍으면 영상 편지 ▶' : '찍으면 목소리 메시지 ▶';
+    const label = tt(kind === 'video' ? '찍으면 영상 편지 ▶' : '찍으면 목소리 메시지 ▶');
     let fs = Math.round(P.labelH * 0.5);
     ctx.font = fs + "px 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
     const tw = ctx.measureText(label).width;

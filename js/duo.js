@@ -17,6 +17,8 @@
   const PING_MS = 3000, DEAD_MS = 20000;
   const GUEST_IDLE = '친구가 촬영을 시작하면 같이 찍혀요';
   const HOST_IDLE = '준비되면 촬영 버튼을 눌러요';
+  // the Korean text the code wrote (js/i18n.js may show it in English)
+  const raw = (el) => (window.MC && MC.i18n && typeof MC.i18n.orig === 'function' ? MC.i18n.orig(el) : el.textContent);
   const WAIT_BTN = '친구를 기다리는 중…';
 
   const $ = (s) => document.querySelector(s);
@@ -240,7 +242,7 @@ body.duo-guest #timerSeg{pointer-events:none;opacity:.6}
     if (!btn) return;
     if (D.role === 'guest') {
       if (!btn.disabled) btn.disabled = true;
-      const l = $('#shotLabel'); if (l && l.textContent === HOST_IDLE) l.textContent = GUEST_IDLE;
+      const l = $('#shotLabel'); if (l && raw(l) === HOST_IDLE) l.textContent = GUEST_IDLE;
       return;
     }
     if (D.role !== 'host' || MC.state.shooting) return;
@@ -396,7 +398,7 @@ body.duo-guest #timerSeg{pointer-events:none;opacity:.6}
       const btn = $('#shootBtn');
       if (btn && !MC.state.shooting) { btn.disabled = false; btn.textContent = idleText(); }
       const l = $('#shotLabel');
-      if (l && (l.textContent === GUEST_IDLE || /^사진 받는 중/.test(l.textContent))) l.textContent = HOST_IDLE;
+      if (l && (raw(l) === GUEST_IDLE || /^사진 받는 중/.test(raw(l)))) l.textContent = HOST_IDLE;
       const cnt = $('#count'); if (cnt && role === 'guest') { cnt.textContent = ''; cnt.classList.remove('small'); }
       Object.assign(D, fresh());
       if (!opt.keepModal) hideModal();

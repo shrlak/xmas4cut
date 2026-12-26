@@ -16,6 +16,7 @@
  */
 (() => {
   'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
   const MC = window.MC;
   if (!MC || !MC.hooks) return;
 
@@ -232,7 +233,7 @@
     const d = new Date(), ds = `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
     x.fillText((pal.msg ? pal.msg + '  ·  ' : '') + ds, PW / 2, PH * 0.66);
     x.font = `${Math.round(15 * k)}px 'IBM Plex Sans KR', sans-serif`; x.globalAlpha = 0.7;
-    x.fillText('넘겨 보세요 →', PW / 2, PH * 0.82); x.globalAlpha = 1;
+    x.fillText(tt('넘겨 보세요 →'), PW / 2, PH * 0.82); x.globalAlpha = 1;
     return c;
   }
   function photoPage(PW, PH, img, n, total) {

@@ -11,6 +11,7 @@
 // API: MC.gift = { open(), openGift(id), isConfigured(), mountScratch(box, opts), htmlFile(blob, opts) }
 (() => {
   'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
   const MC = window.MC;
   if (!MC || !MC.hooks) return;
 
@@ -230,10 +231,13 @@
     const src = await dataURLOf(blob);
     if (!/^data:image\/jpeg;base64,/.test(src)) return null;
     const from = clean(o.from, 16), note = clean(o.note, 80);
+    // the file speaks the language the sender uses now
+    const EN = !!(window.MC && typeof window.MC.lang === 'function' && window.MC.lang() === 'en');
+    const X = (ko, en) => (EN ? en : ko);
     const page = `<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="${EN ? 'en' : 'ko'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>${esc(from ? from + '님이 보낸 선물' : '선물이 도착했어요')} · Moment Cut</title>
+<title>${esc(from ? X(from + '님이 보낸 선물', 'A gift from ' + from) : X('선물이 도착했어요', 'A gift has arrived'))} · Moment Cut</title>
 <style>
 html,body{margin:0;min-height:100%;background:radial-gradient(120% 80% at 50% 0%,#2b2a5c,#15142e 70%);color:#f7f3ec;font-family:'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}
 main{max-width:520px;margin:0 auto;padding:28px 16px 40px;text-align:center}
@@ -247,21 +251,21 @@ a.btn.gold{background:#f2c14e;color:#2a1d00;border-color:#f2c14e;font-weight:600
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body><main>
 <div class="wm">Moment Cut</div>
-<h1>선물이 도착했어요 🎁</h1>
+<h1>${X('선물이 도착했어요', 'A gift has arrived')} 🎁</h1>
 <p id="from"></p>
 <div id="card"></div>
-<p id="hint" style="margin-top:14px">손가락이나 마우스로 카드를 문질러 주세요.</p>
-<button type="button" id="all">한 번에 열기</button>
-<div id="after" hidden><div class="note" id="note" hidden></div><a class="btn gold" id="dl" download="momentcut-gift.jpg">사진 저장</a></div>
-<p class="fine">Moment Cut으로 만든 선물이에요. 이 파일은 인터넷 없이도 열려요.</p>
+<p id="hint" style="margin-top:14px">${X('손가락이나 마우스로 카드를 문질러 주세요.', 'Rub the card with your finger or mouse.')}</p>
+<button type="button" id="all">${X('한 번에 열기', 'Open all at once')}</button>
+<div id="after" hidden><div class="note" id="note" hidden></div><a class="btn gold" id="dl" download="momentcut-gift.jpg">${X('사진 저장', 'Save photo')}</a></div>
+<p class="fine">${X('Moment Cut으로 만든 선물이에요. 이 파일은 인터넷 없이도 열려요.', 'A gift made with Moment Cut. This file opens even without internet.')}</p>
 </main>
 <script>
 (function(){
-var SRC=${js(src)},FROM=${js(from)},NOTE=${js(note)};
+var SRC=${js(src)},FROM=${js(from)},NOTE=${js(note)},EN=${EN ? 'true' : 'false'};
 var mount=${mountScratch.toString()};
-document.getElementById('from').textContent=FROM?FROM+'님이 보낸 네컷이에요':'누군가 네컷을 보냈어요';
+document.getElementById('from').textContent=EN?(FROM?'A 4-cut from '+FROM:'Someone sent you a 4-cut'):(FROM?FROM+'님이 보낸 네컷이에요':'누군가 네컷을 보냈어요');
 var reduced=false;try{reduced=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
-var sc=mount(document.getElementById('card'),{src:SRC,w:${+o.w || 600},h:${+o.h || 1800},cover:${js(o.cover || 'gold')},reduced:reduced,sound:true,onReveal:function(){
+var sc=mount(document.getElementById('card'),{title:EN?'Scratch to open':'',src:SRC,w:${+o.w || 600},h:${+o.h || 1800},cover:${js(o.cover || 'gold')},reduced:reduced,sound:true,onReveal:function(){
 document.getElementById('hint').hidden=true;document.getElementById('all').hidden=true;document.getElementById('after').hidden=false;
 var n=document.getElementById('note');if(NOTE){n.textContent=NOTE;n.hidden=false}document.getElementById('dl').href=SRC;}});
 document.getElementById('all').onclick=function(){sc.reveal()};
@@ -477,7 +481,7 @@ document.getElementById('all').onclick=function(){sc.reveal()};
     const after = h('div', { hidden: true });
     box.append(cardBox, hint, h('div', { class: 'mcgf-row' }, all, snd), after,
       h('p', { class: 'mcgf-fine', text: (gf.expiresAt ? dateKo(gf.expiresAt) + '까지 열 수 있어요. ' : '') + 'Moment Cut으로 만든 선물이에요.' }));
-    const opts = { src: G.url, w: gf.w || 600, h: gf.h || 1800, cover: gf.cover || 'gold', reduced: reduceMotion(), sound: prefs.sound,
+    const opts = { title: tt('긁어서 열어 보세요'), src: G.url, w: gf.w || 600, h: gf.h || 1800, cover: gf.cover || 'gold', reduced: reduceMotion(), sound: prefs.sound,
       onReveal: () => {
         hint.hidden = true; all.hidden = true; snd.hidden = true; after.hidden = false;
         after.append(gf.note ? h('div', { class: 'mcgf-note' }, gf.note, from ? h('small', { text: '— ' + from }) : null) : null,

@@ -14,6 +14,7 @@
  */
 (() => {
   'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
   const MC = window.MC;
   if (!MC || !MC.hooks) return;
 
@@ -227,7 +228,7 @@
     const S = MC._studio, ed = (MC.state && MC.state.edition) || 'xmas';
     const base = MC.cfgFromPreset((MC.ED[ed] || MC.ED.xmas).first);
     const raw = { ...base, layout: (MC.state && MC.state.cfg && MC.state.cfg.layout) || 'strip', preset: '', bg: 'studio', bgFx: { ...F.fx, on: true },
-      top: [], corner: 'none', bottom: 'none', titleText: F.title, message: F.msg, titleColor: F.tc, textColor: F.xc, border: base.border, mood: F.mood, frameStickers: F.pins.map((p) => ({ ...p })) };
+      top: [], corner: 'none', bottom: 'none', titleText: tt(F.title), message: tt(F.msg), titleColor: F.tc, textColor: F.xc, border: base.border, mood: F.mood, frameStickers: F.pins.map((p) => ({ ...p })) };
     return S && S.sanitizeCfg ? S.sanitizeCfg(raw) : raw;
   }
   function frames() { return FRAMES.map((F) => ({ name: F.name, cfg: frameCfg(F) })); }
@@ -236,13 +237,14 @@
     if (!S || typeof S.addFrame !== 'function' || !(MC.BGS || []).some((b) => b.id === 'studio')) { toast('이 버전에서는 프레임을 넣을 수 없어요'); return 0; }
     installArt();
     const have = new Set((S.loadFrames ? S.loadFrames() : []).map((f) => f.name));
+    FRAMES.forEach((F) => { if (have.has(tt(F.name))) have.add(F.name); });   // added earlier in the other language
     let n = 0;
     // oldest first so 멍멍 발자국 ends up on top
     FRAMES.slice().reverse().forEach((F) => {
       if (have.has(F.name)) return;
       const cfg = frameCfg(F); if (!cfg) return;
       const id = typeof S.uid === 'function' ? S.uid() : 'pet' + Math.random().toString(36).slice(2, 10);
-      if (S.addFrame({ id, name: F.name, at: Date.now() + n, cfg })) n++;
+      if (S.addFrame({ id, name: tt(F.name), at: Date.now() + n, cfg })) n++;
     });
     return n;
   }

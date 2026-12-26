@@ -43,9 +43,10 @@
 <div class="wrap">
 <header>
   <a class="logo" href="./">Moment Cut</a>
-  <nav><a href="pricing.html">요금제</a><a href="privacy.html">개인정보</a><a href="terms.html">이용약관</a><a href="support.html" aria-current="page">고객지원</a></nav>
+  <nav><a href="pricing.html">요금제</a><a href="privacy.html">개인정보</a><a href="terms.html">이용약관</a><a href="support.html" aria-current="page">고객지원</a><a href="?lang=en" id="plSwitch" lang="en">English</a></nav>
 </header>
 
+<div data-pl="ko">
 <h1>고객지원</h1>
 <p class="muted">자주 묻는 질문 · <a href="#en">English below</a></p>
 
@@ -118,8 +119,9 @@
 </details>
 
 <hr>
+</div>
 
-<div lang="en">
+<div lang="en" data-pl="en">
 <h1 id="en">Support</h1>
 <div class="card">
   Still stuck? Email <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a><br>
@@ -187,5 +189,6 @@
 
 <p class="muted" style="margin-top:40px">© 2027 {{DEVELOPER_NAME}}</p>
 </div>
+<script src="js/pagelang.js"></script>
 </body>
 </html>

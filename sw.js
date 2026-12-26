@@ -17,7 +17,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-26.8';
+const VERSION = '2026-12-26.9';
 const PREFIX = 'momentcut-';
 const CACHE = PREFIX + VERSION;
 
@@ -27,7 +27,7 @@ const PRECACHE_REQUIRED = [SHELL];
 const PRECACHE_OPTIONAL = [
   'manifest.webmanifest',
   'lib/qrcode.js', 'lib/peerjs.min.js', 'lib/firebase.js', 'lib/gifenc.js',
-  'js/config.js', 'js/backend-config.js', 'js/backend.js', 'js/auth.js', 'js/billing.js', 'js/studio.js', 'js/frametab.js',
+  'js/i18n-en.js', 'js/i18n.js', 'js/pagelang.js', 'js/config.js', 'js/backend-config.js', 'js/backend.js', 'js/auth.js', 'js/billing.js', 'js/studio.js', 'js/frametab.js',
   'js/event.js', 'js/gallery.js', 'js/duo.js', 'js/native.js', 'js/library.js', 'js/shell.js', 'js/pwa.js',
   'js/motion.js', 'js/pose.js', 'js/message.js', 'js/eventkit.js',
   'js/photofx.js', 'js/doodle.js', 'js/gesture.js', 'js/remote.js', 'js/flipbook.js', 'js/outfit.js', 'js/tilt.js', 'js/stamp.js', 'js/pet.js', 'js/cards.js', 'js/relay.js', 'js/gift.js', 'js/capsule.js', 'js/ouralbum.js', 'js/wallet.js', 'js/account.js', 'js/market.js', 'js/pricing.js',

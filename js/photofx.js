@@ -19,6 +19,7 @@
  */
 (() => {
   'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
   const MC = window.MC;
   if (!MC || !MC.hooks) return;
 
@@ -433,7 +434,7 @@
       // banner
       x.fillStyle = '#f5edd6'; x.fillRect(W * 0.24, H * 0.17, W * 0.52, H * 0.1); x.strokeStyle = '#c9a24a'; x.lineWidth = W * 0.004; x.strokeRect(W * 0.25, H * 0.18, W * 0.5, H * 0.08);
       x.fillStyle = '#7a1a2c'; x.font = `700 ${Math.round(H * 0.055)}px 'Song Myung', 'Apple SD Gothic Neo', serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText('축 졸 업', W / 2, H * 0.223);
+      x.fillText(tt('축 졸 업'), W / 2, H * 0.223);
       // stage
       x.fillStyle = lin(x, 0, H * 0.74, 0, H, [[0, '#8a5a32'], [1, '#5b3a20']]); x.fillRect(0, H * 0.74, W, H * 0.26);
       x.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 12; i++) x.fillRect(i * W / 12, H * 0.74, W * 0.002, H * 0.26);

@@ -16,6 +16,7 @@
  */
 (() => {
   'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
   const MC = window.MC;
   if (!MC || !MC.hooks) return;
 
@@ -274,7 +275,7 @@
     L.slots.forEach((s, i) => {
       const id = M.rec[sel[i]], m = id && MISSIONS[id]; if (!m || !s) return;
       const fs = Math.max(10, Math.min(s.w, s.h) * 0.075), pad = fs * 0.55;
-      const text = (M.done.has(sel[i]) ? '✓ ' : '') + m.name;
+      const text = (M.done.has(sel[i]) ? '✓ ' : '') + tt(m.name);
       ctx.save();
       ctx.font = `600 ${fs}px 'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif`;
       ctx.textBaseline = 'middle';

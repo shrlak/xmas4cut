@@ -42,6 +42,9 @@
     try { if (window.MC && window.MC.billing && window.MC.billing.currency) return window.MC.billing.currency(); } catch (e) { /* ignore */ }
     let o = null; try { o = localStorage.getItem('momentcut:currency'); } catch (e) { /* ignore */ }
     if (o === 'KRW' || o === 'USD') return o;
+    let ui = ''; try { ui = String(localStorage.getItem('momentcut:lang') || ''); } catch (e) { /* ignore */ }
+    if (/^en/i.test(ui)) return 'USD';
+    if (/^ko/i.test(ui)) return 'KRW';
     const nav = (navigator.language || '') + '';
     return !nav || /^ko/i.test(nav) ? 'KRW' : 'USD';
   }

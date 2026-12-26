@@ -213,7 +213,7 @@
     let r;
     try {
       r = new C();
-      r.lang = 'ko-KR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+      r.lang = window.MC && typeof MC.lang === 'function' && MC.lang() === 'en' ? ((navigator.language && /^en/i.test(navigator.language)) ? navigator.language : 'en-US') : 'ko-KR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
     } catch (e) { return; }
     V.rec = r; V.done = new Set();
     r.onresult = (ev) => onSpeech(ev);

@@ -25,6 +25,7 @@
  */
 (() => {
 'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
 const MC = window.MC;
 if (!MC) return;
 
@@ -719,17 +720,17 @@ function makeTemplate(lay, base) {
     x.clearRect(s.x, s.y, s.w, s.h);
     x.save(); x.setLineDash([12 * k, 8 * k]); x.strokeStyle = '#e8456b'; x.lineWidth = 3 * k; x.strokeRect(s.x + 1.5 * k, s.y + 1.5 * k, s.w - 3 * k, s.h - 3 * k); x.restore();
     x.fillStyle = 'rgba(200,40,80,.85)';
-    x.font = `${Math.round(28 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`; x.fillText(`사진 ${i + 1}`, s.x + s.w / 2, s.y + s.h / 2 - 16 * k);
-    x.font = `${Math.round(14 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`; x.fillText('이 칸은 투명하게 비워 주세요', s.x + s.w / 2, s.y + s.h / 2 + 18 * k);
+    x.font = `${Math.round(28 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`; x.fillText(tt(`사진 ${i + 1}`), s.x + s.w / 2, s.y + s.h / 2 - 16 * k);
+    x.font = `${Math.round(14 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`; x.fillText(tt('이 칸은 투명하게 비워 주세요'), s.x + s.w / 2, s.y + s.h / 2 + 18 * k);
   });
   const f = L.footer, ins = 8 * k;
   x.save(); x.setLineDash([10 * k, 7 * k]); x.strokeStyle = 'rgba(60,110,200,.7)'; x.lineWidth = 2 * k;
   x.strokeRect(ins, f.y + ins, L.W - 2 * ins, f.h - 2 * ins); x.restore();
   x.fillStyle = 'rgba(40,80,160,.8)';
   x.font = `${Math.round(16 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`;
-  x.fillText('제목·문구 자리 · 자유롭게 꾸며요', L.W / 2, f.y + f.h * 0.42);
+  x.fillText(tt('제목·문구 자리 · 자유롭게 꾸며요'), L.W / 2, f.y + f.h * 0.42);
   x.font = `${Math.round(11 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`;
-  x.fillText(`Moment Cut ${LAY_NAME[lay]} 프레임 · ${c.width}×${c.height}px · PNG로 저장해 올려 주세요`, L.W / 2, f.y + f.h * 0.72);
+  x.fillText(tt(`Moment Cut ${LAY_NAME[lay]} 프레임 · ${c.width}×${c.height}px · PNG로 저장해 올려 주세요`), L.W / 2, f.y + f.h * 0.72);
   return c;
 }
 function downloadTemplate(T) {

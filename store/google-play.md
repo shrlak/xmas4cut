@@ -5,6 +5,7 @@
 **글자 수 Source:** Google, *Create and set up your app* — 앱 이름 30자, 간단한 설명 80자, 자세한 설명 4,000자 (전각·반각 동일하게 셈). https://support.google.com/googleplay/android-developer/answer/9859152?hl=en
 
 - 기본 언어: 한국어(ko-KR) · 번역: 영어(en-US)
+- 앱 화면 언어 (2026-12-26): 앱에 영어 UI가 있어요(기기 언어가 한국어가 아니면 영어, 설정 › 언어 / Settings › Language에서 바꿈). 영어 스토어 등록정보와 스크린샷은 영어로 설정한 기기에서 찍어 주세요.
 - 앱 / 게임: **앱** · 무료 / 유료: **무료** (인앱 상품 있음)
 - 카테고리: **사진** (Photography) · 태그(선택): 사진 편집기, 카메라 `[콘솔 태그 목록에서 확인]`
 - 패키지 이름(제안): `io.github.shrlak.momentcut` — 한 번 정하면 바꿀 수 없어요 `[오너 확정, iOS Bundle ID와 맞추기]`

@@ -42,9 +42,10 @@
 <div class="wrap">
 <header>
   <a class="logo" href="./">Moment Cut</a>
-  <nav><a href="privacy.html" aria-current="page">개인정보</a><a href="terms.html">이용약관</a><a href="support.html">고객지원</a></nav>
+  <nav><a href="privacy.html" aria-current="page">개인정보</a><a href="terms.html">이용약관</a><a href="support.html">고객지원</a><a href="?lang=en" id="plSwitch" lang="en">English</a></nav>
 </header>
 
+<div data-pl="ko">
 <h1>개인정보 처리방침</h1>
 <p class="muted">시행일: 2027년 1월 1일 · <a href="#en">English below</a></p>
 
@@ -213,9 +214,11 @@
 <p>이 처리방침은 2027년 1월 1일부터 적용됩니다. 내용이 바뀌면 시행 7일 전(이용자에게 불리한 변경은 30일 전)부터 이 페이지에 알립니다.</p>
 
 <hr>
+</div>
 
-<h1 id="en" lang="en">Privacy Policy</h1>
-<div lang="en">
+<div lang="en" data-pl="en">
+<h1 id="en">Privacy Policy</h1>
+<div>
 <p class="muted">Effective date: January 1, 2027</p>
 
 <div class="card">
@@ -256,11 +259,26 @@
   <li>Only when a signed-in user taps "Create online album": the event name, type, date and phrase, the 4-cut photos (JPEG) they upload, and the ID of the account that made the album.</li>
   <li>An album opens only through its unguessable link (a random ID); anyone with the link can view and save the photos. Server: Cloudflare Workers and D1.</li>
 </ul>
+<h3>Message in the photo (optional)</h3>
+<ul>
+  <li>Only when you put a voice message or video letter you recorded into a photo QR: that file, a small copy of the 4-cut photo (if you choose to include it), the uploader's account ID (anonymous included), the format, size and length, and the upload and expiry dates.</li>
+  <li>Anyone with the QR or link can open it without signing in. Server: Cloudflare Workers, KV and D1.</li>
+</ul>
 <h3>Relay 4-cut and gift links (optional)</h3>
 <ul>
   <li>Relay 4-cut: the relay's name and frame settings, each participant's single photo (JPEG) and the nickname they type, the uploader's account ID (anonymous included) and the upload date. Deleted automatically 30 days (at most 90) after it was made; the host can delete it at any time and each participant can remove their own photo.</li>
   <li>Gift link: the 4-cut photo (JPEG), the note and sender name typed, the card style, the account ID (anonymous included) and whether the receiver has opened it. Deleted automatically 30 days (at most 90) after it was made, or earlier from the app's settings.</li>
   <li>Both open only through an unguessable link; anyone with the link can view and save the photo without signing in. Both are deleted with the account. Server: Cloudflare Workers and D1. Time capsules and "우리 앨범" stay on your device.</li>
+</ul>
+<h3 id="en-profile">My account (personal page), credits and the Frame market (optional)</h3>
+<ul>
+  <li><b>Personal page</b> (only what you enter yourself): name, profile photo (a small resized copy, not shown to others), contact email, phone number (no text verification), birthday, bio, and whether you agreed to marketing messages with the time of agreeing or withdrawing. Your sign-in email belongs to your Apple, Google or Kakao account and is changed there.</li>
+  <li><b>Seller info</b> (if you list frames): seller name (public in the market and in reviews) and when you agreed to the seller terms. There are no payouts yet, and we do not collect bank account numbers, ID cards or resident registration numbers.</li>
+  <li><b>Credits</b>: balance, history of top-ups, spending, sales earnings and refunds (time, amount, order number), and the payment service's order and payment IDs. Card numbers and other payment details are handled directly by the payment service (web: Stripe; apps: Apple, Google); the developer never receives them.</li>
+  <li><b>Frame market</b>: the frame files you list (including frame pictures and logos) and their preview images, titles, descriptions, tags and prices, the frames you got or bought, likes, reviews (rating, text, seller name or "Buyer") and reports.</li>
+  <li>Sellers cannot see buyers' information; other users see only the seller name.</li>
+  <li>Credits and payments currently run in <b>test mode</b> only, and no real money changes hands. We will update this policy and give notice before real payments start.</li>
+  <li>Server: Cloudflare Workers and D1.</li>
 </ul>
 <h3>When you make a purchase</h3>
 <ul>
@@ -282,6 +300,13 @@
   <li>The recovery copy is deleted automatically when a new session starts.</li>
   <li>Connection data is used only while connecting and is not stored by the developer; the relay providers' own logs follow their policies.</li>
   <li>Online shared albums (photos and event details) are deleted automatically at most 90 days after they are made; the creator can delete them at any time, and they are deleted with the account.</li>
+  <li>Messages in photos (recordings, videos, photos) are deleted automatically one year after upload; you can delete them earlier at any time in the app's settings, and they are deleted with the account.</li>
+  <li>Relay 4-cuts (photos, names, frame) and gift links (photo, note) are deleted automatically 30 days (at most 90) after they are made; the creator can delete them at any time, relay participants can remove their own photo, and they are deleted with the account.</li>
+  <li>Personal page information (name, photo, contact details, birthday, bio, seller name) is kept until you delete it or your account, and is deleted promptly when the account is deleted.</li>
+  <li>Your credit balance is kept until you delete your account (remaining credits and sales earnings then expire).</li>
+  <li>Records of credit top-ups, spending and refunds and of frame sales and purchases are kept for 5 years under the Korean Act on Consumer Protection in Electronic Commerce (payment and supply records); when you delete your account, the account ID in them is replaced with an unidentifiable value.</li>
+  <li>Report records are kept for 3 years (consumer complaint and dispute records); when you delete your account, they are kept without their content and with an unidentifiable value.</li>
+  <li>Frames you listed in the market, likes and reviews are kept until you take them down or delete them, and are deleted with the account (frames already saved on other people's devices stay there).</li>
   <li>Purchase records (RevenueCat) are kept while we provide your access and deleted promptly on request, unless the law requires longer.</li>
   <li>Support emails are deleted one year after the issue is closed.</li>
 </ul>
@@ -297,6 +322,10 @@
   <tr><td>Metered (TURN relay, metered.ca)</td><td>Nearest region</td><td>IP address, encrypted traffic (content not readable)</td><td>Relaying data when a direct connection fails</td></tr>
   <tr><td>Google LLC (STUN server, Google Fonts)</td><td>USA and others</td><td>IP address, browser details</td><td>Network address discovery, font delivery</td></tr>
   <tr><td>GitHub, Inc. (GitHub Pages)</td><td>USA</td><td>Website access logs</td><td>Hosting the web version and receive page</td></tr>
+  <tr><td>Cloudflare, Inc. (Workers, KV, D1)</td><td>USA and others (nearest region)</td><td>Account ID, personal page info, credit and transaction records, market frames, reviews and reports, online albums, messages, relays and gift links</td><td>Servers for My account, credits, the Frame market and the optional online features</td></tr>
+  <tr><td>Stripe, Inc. (only when you top up credits on the web)</td><td>USA</td><td>Order number, amount, account ID, and the payment details you enter directly with Stripe</td><td>Processing web payments and refunds</td></tr>
+  <tr><td>MET Norway (api.met.no)</td><td>Norway</td><td>Location rounded to about 1 km (latitude/longitude to two decimals), IP address</td><td>Current weather for the date &amp; weather stamp (only when you turn it on and tap "Get from location")</td></tr>
+  <tr><td>BigDataCloud Pty Ltd (api.bigdatacloud.net)</td><td>Australia and others</td><td>Location rounded to about 1 km, IP address</td><td>City name for the date &amp; weather stamp (same as above)</td></tr>
 </table>
 <p><b>Payments</b> are processed by Apple Inc. (App Store) or Google LLC (Google Play) under their own privacy policies. You can avoid these transfers by not using purchases or device-to-device features, but those features will not work.</p>
 
@@ -321,9 +350,20 @@
   Email: <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>
 </div>
 
-<h2>12. Changes</h2>
+<h2>12. Remedies</h2>
+<p>For reports or advice about a privacy violation, you can contact these Korean authorities:</p>
+<ul>
+  <li>Personal Information Infringement Report Center (privacy.kisa.or.kr / 118 in Korea)</li>
+  <li>Personal Information Dispute Mediation Committee (www.kopico.go.kr / 1833-6972)</li>
+  <li>Supreme Prosecutors' Office (www.spo.go.kr / 1301 in Korea)</li>
+  <li>Korean National Police Agency (ecrm.police.go.kr / 182 in Korea)</li>
+</ul>
+
+<h2>13. Changes</h2>
 <p>This policy applies from January 1, 2027. We will post changes on this page at least 7 days before they take effect (30 days for changes that reduce your rights). If the Korean and English versions differ, the Korean version prevails.</p>
 </div>
 </div>
+</div>
+<script src="js/pagelang.js"></script>
 </body>
 </html>

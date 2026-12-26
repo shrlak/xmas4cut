@@ -16,6 +16,7 @@
 // API: MC.eventkit = { open(), openAlbum(id), events(), active(), zip(files) → Blob, _t }
 (() => {
 'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
 const MC = window.MC;
 if (!MC || !MC.hooks) return;
 
@@ -534,7 +535,7 @@ function build() {
 let form = null;
 function defaultSpec(type) {
   const T = typeOf(type || 'wedding');
-  return { type: T.id, name: '', date: '', phrase: T.phrases[0], hashtag: '', monogram: '', logo: '', bg: T.bg, accent: T.accent, collect: true, lock: false };
+  return { type: T.id, name: '', date: '', phrase: tt(T.phrases[0]), hashtag: '', monogram: '', logo: '', bg: T.bg, accent: T.accent, collect: true, lock: false };
 }
 function openKit(opts) {
   build();
@@ -626,13 +627,13 @@ function wizard(type) {
   function setType(id) {
     const T = typeOf(id), was = typeOf(spec.type);
     spec.type = T.id;
-    if (!phrase.i.value || was.phrases.includes(phrase.i.value)) { phrase.i.value = T.phrases[0]; spec.phrase = T.phrases[0]; }
+    if (!phrase.i.value || was.phrases.includes(phrase.i.value) || was.phrases.map(tt).includes(phrase.i.value)) { phrase.i.value = tt(T.phrases[0]); spec.phrase = tt(T.phrases[0]); }
     if (spec.bg === was.bg && spec.accent === was.accent || was.swatches.some(([b, a]) => b === spec.bg && a === spec.accent)) { spec.bg = T.bg; spec.accent = T.accent; }
     name.i.placeholder = T.ph;
     types.querySelectorAll('.mcek-type').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === T.id ? 'true' : 'false'));
     mono.wrap.hidden = T.id !== 'wedding';
     sugg.innerHTML = '';
-    T.phrases.forEach((p) => sugg.appendChild(h('button', { type: 'button', text: p, onclick: () => { phrase.i.value = p; spec.phrase = p; draw(); } })));
+    T.phrases.forEach((p) => sugg.appendChild(h('button', { type: 'button', text: p, onclick: () => { phrase.i.value = tt(p); spec.phrase = tt(p); draw(); } })));
     sw.innerHTML = '';
     T.swatches.forEach(([b, a], i) => sw.appendChild(h('button', { type: 'button', 'aria-label': `색 조합 ${i + 1}`, 'aria-pressed': b === spec.bg && a === spec.accent ? 'true' : 'false', style: `background:${b}`,
       onclick: () => { spec.bg = b; spec.accent = a; syncColors(); draw(); } }, h('i', { style: `background:${a}` }))));
@@ -1007,7 +1008,7 @@ function onlineCard(ev) {
   try { if (url) MC.drawQR(url, qr); } catch (e) { /* ignore */ }
   const total = cur ? cur.items.length : 0, done = cur ? cur.items.filter((it) => ev.uploaded[it.id]).length : 0;
   const bar = h('div', { class: 'mcek-bar', role: 'progressbar', 'aria-label': '올린 사진', 'aria-valuemin': '0', 'aria-valuemax': String(total || 1), 'aria-valuenow': String(done) }, h('i', { style: `width:${total ? Math.round(done / total * 100) : 0}%` }));
-  const st = h('p', { 'aria-live': 'polite', text: `${total}장 중 ${done}장 올렸어요` + (ev.album.expiresAt ? ` · ${new Date(ev.album.expiresAt).toLocaleDateString('ko-KR')}까지 볼 수 있어요` : '') });
+  const st = h('p', { 'aria-live': 'polite', text: `${total}장 중 ${done}장 올렸어요` + (ev.album.expiresAt ? ` · ${new Date(ev.album.expiresAt).toLocaleDateString((window.MC && window.MC.lang && window.MC.lang() === 'en' ? 'en-US' : 'ko-KR'))}까지 볼 수 있어요` : '') });
   el.upStatus = st; el.upBar = bar;
   const auto = h('input', { type: 'checkbox', checked: ev.autoUpload });
   auto.addEventListener('change', () => { ev.autoUpload = auto.checked; save(); if (auto.checked) uploadPending(ev); });
@@ -1159,7 +1160,7 @@ async function openGuest(id) {
     h('img', { src: urlOf(p), alt: '', loading: 'lazy', decoding: 'async' }))));
   wrap.appendChild(h('div', { class: 'mcek-card' }, photos.length ? grid : h('div', { class: 'mcek-empty', text: '아직 올라온 사진이 없어요. 조금 뒤 다시 열어 주세요.' })));
   wrap.appendChild(h('p', { class: 'mcek-head', style: 'display:block;color:var(--mc-muted);font-size:var(--mc-fs-xs,12px)', text:
-    (A.expiresAt ? new Date(A.expiresAt).toLocaleDateString('ko-KR') + '까지 볼 수 있어요. ' : '') + 'Moment Cut으로 만든 앨범이에요.' }));
+    (A.expiresAt ? new Date(A.expiresAt).toLocaleDateString((window.MC && window.MC.lang && window.MC.lang() === 'en' ? 'en-US' : 'ko-KR')) + '까지 볼 수 있어요. ' : '') + 'Moment Cut으로 만든 앨범이에요.' }));
   focusHead(sec);
 }
 

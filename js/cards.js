@@ -13,6 +13,7 @@
  */
 (() => {
   'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
   const MC = window.MC;
   if (!MC || !MC.hooks) return;
 
@@ -81,7 +82,7 @@
     const own = S.f[S.kind] && S.f[S.kind][k];
     if (own != null && own !== '') return clean(own, FIELD[k].max);
     const t = tpl();
-    return t[k] != null ? t[k] : '';
+    return t[k] != null ? tt(t[k]) : '';
   }
 
   /* ---------------- drawing helpers ---------------- */
@@ -262,13 +263,13 @@
       if (to) { x.font = `${Math.round(W * 0.05)}px ${FONT_HAND}`; x.fillStyle = t.ink; x.textAlign = 'left'; x.fillText('To. ' + to, m, y); y += W * 0.1; }
       textBox(x, val('message'), { x: m, y, w: W - 2 * m, h: H * 0.62, size: W * 0.06, min: W * 0.03, font: `{s}px ${FONT_HAND}`, color: t.ink, align: 'left', lh: 1.7, valign: 'middle' });
     } else {
-      x.font = `${Math.round(W * 0.07)}px ${FONT_DISP}`; x.fillStyle = t.ink; x.fillText(val('title') || '초대합니다', W / 2, y); y += W * 0.13;
+      x.font = `${Math.round(W * 0.07)}px ${FONT_DISP}`; x.fillStyle = t.ink; x.fillText(val('title') || tt('초대합니다'), W / 2, y); y += W * 0.13;
       const r = textBox(x, val('message'), { x: m, y, w: W - 2 * m, h: H * 0.24, size: W * 0.056, min: W * 0.028, font: `{s}px ${FONT_HAND}`, color: t.ink, lh: 1.6, valign: 'middle' });
       y += Math.max(r.height, H * 0.12) + H * 0.05;
       x.strokeStyle = rgba(t.accent, 0.8); x.lineWidth = W * 0.004; x.beginPath(); x.moveTo(W * 0.4, y); x.lineTo(W * 0.6, y); x.stroke(); y += H * 0.04;
       [['when', '언제'], ['where', '어디서'], ['memo', '메모']].forEach(([k, lab]) => {
         const v = val(k); if (!v) return;
-        x.textAlign = 'center'; x.textBaseline = 'top'; x.font = `700 ${Math.round(W * 0.036)}px ${FONT_UI}`; x.fillStyle = t.accent; x.fillText(lab, W / 2, y); y += W * 0.06;
+        x.textAlign = 'center'; x.textBaseline = 'top'; x.font = `700 ${Math.round(W * 0.036)}px ${FONT_UI}`; x.fillStyle = t.accent; x.fillText(tt(lab), W / 2, y); y += W * 0.06;
         const rr = textBox(x, v, { x: m, y, w: W - 2 * m, h: H * 0.11, size: W * 0.056, min: W * 0.028, font: `{s}px ${FONT_UI}`, color: t.ink, lh: 1.4 });
         y += rr.height + H * 0.05;
       });
@@ -279,7 +280,7 @@
   function foldBack(x, W, H, t) {
     paperFill(x, W, H, t.paper);
     brandMark(x, W / 2, H * 0.9, W * 0.05, t.ink);
-    x.save(); x.fillStyle = rgba(t.ink, 0.45); x.textAlign = 'center'; x.font = `${Math.round(W * 0.025)}px ${FONT_UI}`; x.fillText('우리만의 네컷', W / 2, H * 0.93); x.restore();
+    x.save(); x.fillStyle = rgba(t.ink, 0.45); x.textAlign = 'center'; x.font = `${Math.round(W * 0.025)}px ${FONT_UI}`; x.fillText(tt('우리만의 네컷'), W / 2, H * 0.93); x.restore();
   }
 
   /** Render one page (index into KINDS[kind].pages) or a print sheet ('sheet-out' / 'sheet-in'). */

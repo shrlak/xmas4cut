@@ -10,6 +10,7 @@
 // API: MC.ourAlbum = { open(), openBook(groupId), groups(), tag(itemId, groupId, on), pdf(groupId), longImage(groupId) }
 (() => {
   'use strict';
+  const tt = (s) => (window.MC && typeof window.MC.t === 'function' ? window.MC.t(s) : s);   // English UI (js/i18n.js)
   const MC = window.MC;
   if (!MC || !MC.hooks) return;
 
@@ -264,7 +265,7 @@
     const sel = new Set(g ? all.filter((x) => tagsOf(x.id).includes(g.id)).map((x) => x.id) : (opts && opts.preselect ? [opts.preselect] : []));
     const name = h('input', { class: 'mcoa-in', id: 'mcoaName', maxlength: '20', placeholder: '예) 우리 가족, 지민이랑', value: g ? g.name : '' });
     const sug = h('div', { class: 'mcoa-sug', role: 'group', 'aria-label': '이름 추천' });
-    SUGGEST.forEach((s) => sug.appendChild(h('button', { type: 'button', text: s, onclick: () => { name.value = s; name.focus(); } })));
+    SUGGEST.forEach((s) => sug.appendChild(h('button', { type: 'button', text: s, onclick: () => { name.value = tt(s); name.focus(); } })));
     let emoji = g ? g.emoji : EMOJI[0];
     const emo = h('div', { class: 'mcoa-sug', role: 'radiogroup', 'aria-label': '표지 그림' });
     EMOJI.forEach((e) => emo.appendChild(h('button', { type: 'button', role: 'radio', 'aria-checked': e === emoji ? 'true' : 'false', 'aria-pressed': e === emoji ? 'true' : 'false', text: e, 'aria-label': '표지 ' + e,
@@ -421,8 +422,8 @@
     x.fillStyle = '#f2c14e'; x.font = "italic 104px 'Playfair Display', Georgia, serif"; x.fillText(g.name, PW / 2, PH * 0.52, PW - 220);
     const a = items[0], b = items[items.length - 1];
     x.fillStyle = '#b6bdd5'; x.font = "500 40px 'IBM Plex Sans KR','Apple SD Gothic Neo',sans-serif";
-    x.fillText(mKo(a.ts) === mKo(b.ts) ? mKo(a.ts) : mKo(a.ts) + ' – ' + mKo(b.ts), PW / 2, PH * 0.6);
-    x.fillText(`네컷 ${items.length}장`, PW / 2, PH * 0.64);
+    x.fillText(mKo(a.ts) === mKo(b.ts) ? tt(mKo(a.ts)) : tt(mKo(a.ts)) + ' – ' + tt(mKo(b.ts)), PW / 2, PH * 0.6);
+    x.fillText(tt(`네컷 ${items.length}장`), PW / 2, PH * 0.64);
     x.fillStyle = '#d8c48f'; x.font = "italic 44px 'Playfair Display', Georgia, serif"; x.fillText('Moment Cut', PW / 2, PH - 150);
     return c;
   }
@@ -437,7 +438,7 @@
     x.save(); x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = 34; x.shadowOffsetY = 12; x.fillStyle = '#fff'; x.fillRect(X, Y, w, hh); x.restore();
     x.drawImage(img, X, Y, w, hh);
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = '#5b524a'; x.font = "500 40px 'IBM Plex Sans KR','Apple SD Gothic Neo',sans-serif"; x.fillText(dKo(it.ts), PW / 2, Y + hh + 90);
+    x.fillStyle = '#5b524a'; x.font = "500 40px 'IBM Plex Sans KR','Apple SD Gothic Neo',sans-serif"; x.fillText(tt(dKo(it.ts)), PW / 2, Y + hh + 90);
     x.fillStyle = '#9a8f84'; x.font = "32px 'IBM Plex Sans KR',sans-serif"; x.fillText(String(no), PW / 2, PH - 90);
     return c;
   }
@@ -531,13 +532,13 @@
         if (first) {
           x.fillStyle = '#f2c14e'; x.font = "italic 76px 'Playfair Display', Georgia, serif"; x.fillText((g.emoji ? g.emoji + ' ' : '') + g.name, W / 2, 140, W - 120);
           x.fillStyle = '#b6bdd5'; x.font = "500 32px 'IBM Plex Sans KR','Apple SD Gothic Neo',sans-serif";
-          x.fillText(`네컷 ${list.length}장` + (parts.length > 1 ? ` · ${p + 1}/${parts.length}` : ''), W / 2, 220);
+          x.fillText(tt(`네컷 ${list.length}장`) + (parts.length > 1 ? ` · ${p + 1}/${parts.length}` : ''), W / 2, 220);
           y = headH;
         } else { x.fillStyle = '#b6bdd5'; x.font = "500 32px 'IBM Plex Sans KR',sans-serif"; x.fillText(`${g.name} · ${p + 1}/${parts.length}`, W / 2, 90); y = 160; }
         idx.forEach((i) => {
           x.save(); x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 24; x.shadowOffsetY = 8; x.fillStyle = '#fff'; x.fillRect(M, y, W - M * 2, sizes[i]); x.restore();
           x.drawImage(list[i].im, M, y, W - M * 2, sizes[i]);
-          x.fillStyle = '#b6bdd5'; x.font = "500 30px 'IBM Plex Sans KR',sans-serif"; x.fillText(dKo(list[i].it.ts), W / 2, y + sizes[i] + 55);
+          x.fillStyle = '#b6bdd5'; x.font = "500 30px 'IBM Plex Sans KR',sans-serif"; x.fillText(tt(dKo(list[i].it.ts)), W / 2, y + sizes[i] + 55);
           y += sizes[i] + capH;
         });
         x.fillStyle = '#d8c48f'; x.font = "italic 38px 'Playfair Display', Georgia, serif"; x.fillText('Moment Cut', W / 2, H - 70);
